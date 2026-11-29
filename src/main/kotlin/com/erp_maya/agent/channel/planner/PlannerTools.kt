@@ -35,6 +35,16 @@ open class PlannerTools(private val planner: PlannerService) {
             when (call.name) {
                 TIPO -> ToolResult.Ok(call.name, planner.tipoDe(w, call.stringArg("tipo") ?: s.projectType ?: falta("tipo"))) to null
                 PRODUCTOS -> ToolResult.Ok(call.name, productos(w, call)) to null
+                PRODUCTO -> {
+                    // Ya dijo qué quiere aunque falten medidas: queda elegido y puede pasar con un asesor.
+                    val tipo = planner.tipoProyecto(w, call.stringArg("tipo") ?: falta("tipo"))
+                    planner.actualizarSesion(w, s, PlannerUpdateIn(projectType = tipo.code))
+                    ToolResult.Ok(call.name, mapOf(
+                        "producto" to tipo.label,
+                        "asesor" to if (w.contactWhatsapp != null) "Ya tiene a la vista el botón «Contactar a un asesor de ventas»; seguir aquí o con un asesor lo decide el visitante."
+                        else "Este planificador no tiene WhatsApp de asesor.",
+                    )) to null
+                }
                 OPCION -> ToolResult.Ok(call.name, opcion(w, s, call)) to null
                 ACTIVAR -> {
                     val letra = call.stringArg("letra") ?: falta("letra")
@@ -146,6 +156,7 @@ open class PlannerTools(private val planner: PlannerService) {
         const val PREFIJO = "planificador."
         const val TIPO = "planificador.tipo"
         const val PRODUCTOS = "planificador.productos"
+        const val PRODUCTO = "planificador.producto"
         const val OPCION = "planificador.opcion"
         const val ACTIVAR = "planificador.activar"
         const val PRESUPUESTO = "planificador.presupuesto"
@@ -154,7 +165,7 @@ open class PlannerTools(private val planner: PlannerService) {
         const val PREGUNTAR = "planificador.preguntar"
 
         /** Las que cambian la sesion: tras una de ellas el modelo puede anunciar el cambio. */
-        val MUTANTES = setOf(OPCION, ACTIVAR, PRESUPUESTO, ANOTAR, RENDER)
+        val MUTANTES = setOf(OPCION, ACTIVAR, PRESUPUESTO, ANOTAR, RENDER, PRODUCTO)
 
         /** La tarjeta con las respuestas rapidas; el chat web la ignora, el planificador la pinta. */
         const val CARD_RESPUESTAS = "planner_replies"

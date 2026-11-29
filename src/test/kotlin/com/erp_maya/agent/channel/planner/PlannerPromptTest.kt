@@ -49,6 +49,7 @@ class PlannerPromptTest {
         assertTrue(t.contains("ancho (Ancho, m, min 1, max 8, por defecto 4)"), t)
         assertTrue(t.contains("Paquetes: premium=Premium"), t)
         assertTrue(t.contains("planificador.opcion"), "explica como usar las herramientas")
+        assertTrue(t.contains("planificador.producto"), "marca el producto aunque falten medidas")
     }
 
     @Test

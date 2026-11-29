@@ -155,6 +155,24 @@ class PlannerChatFlowTest {
     }
 
     @Test
+    fun `el producto dicho en el chat queda elegido y ya puede pasar con un asesor`() {
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, null))
+        assertEquals(null, s.contact, "sin producto no hay nada que contar")
+
+        modelo.programar(herramienta("planificador.producto", "tipo" to "pergola"), texto("¡Una pérgola! ¿Qué medidas tiene el espacio?"))
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Quiero una pérgola"))
+
+        assertEquals("pergola", r.state.projectType)
+        assertTrue(r.state.options.isEmpty(), "sin medidas todavía no hay propuesta")
+        val texto = java.net.URLDecoder.decode(r.state.contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8)
+        assertTrue(texto.startsWith("Hola, me interesa este proyecto"), texto)
+        assertTrue(texto.contains("Proyecto: Pérgola"), texto)
+        val prompt = modelo.recibidos.first().messages.joinToString("\n") { it.content.orEmpty() }
+        assertTrue(prompt.contains("planificador.producto"), prompt)
+    }
+
+    @Test
     fun `el presupuesto dicho en el chat se guarda`() {
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, "pergola"))
         modelo.programar(herramienta("planificador.presupuesto", "monto" to "Q 25,000"), texto("Anotado: Q 25,000."))
@@ -356,8 +374,13 @@ class PlannerChatFlowTest {
         admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
         assertTrue(planner.config(llave, ORIGEN).features.contact)
         habilitarRenders(2)
+        val sinProducto = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), null))
+        assertEquals(null, sinProducto.contact, "sin producto elegido no hay nada que contar")
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
-        assertEquals(null, s.contact, "sin opciones no hay nada que contar")
+        // Con el producto elegido ya puede pasar con un asesor, aunque aún no haya propuesta.
+        val interes = java.net.URLDecoder.decode(s.contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8)
+        assertTrue(interes.startsWith("Hola, me interesa este proyecto"), interes)
+        assertTrue(interes.contains("Proyecto: Pérgola"), interes)
 
         planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
         planner.pedirRender(llave, ORIGEN, ip, s.session, "A")

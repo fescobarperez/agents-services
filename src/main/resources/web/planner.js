@@ -35,29 +35,28 @@
   var T = {
     es: {
       title: 'Planificador de proyectos', note: 'Precios totales estimados · un asesor confirma la cotización final',
-      budget: '¿Cuánto quieres invertir?', budgetHint: 'Monto total de tu proyecto', project: 'Proyecto',
-      details: 'Detalles de tu proyecto', detailsHint: 'Se anotan mientras describes tu idea', remove: 'Quitar',
-      options: 'Tu propuesta', optionsFor: 'Tu propuesta para {m}', optionsEmpty: 'Tu propuesta aparece aquí cuando describas tu idea.',
+      budget: '¿Cuánto quieres invertir?', budgetHint: 'Monto total de tu proyecto', project: 'Catálogo',
       placeholderFirst: 'Cuéntanos tu idea…', placeholder: 'Pide un cambio…',
       placeholderMeasures: 'Medidas (largo × fondo)…', placeholderQty: '¿Cuántas unidades?',
       send: 'Enviar', typing: 'Escribiendo…', tinoName: 'Tino', online: 'Responde en segundos', hello: '¿Qué te gustaría construir? Cuéntame tu idea y armo tu propuesta con precios reales.',
       noChat: 'Elige el tipo de proyecto y arma tu propuesta; luego prueba los cambios rápidos.', firstOption: 'Armar mi propuesta',
       fits: 'Encaja · te sobran {m}', tight: 'Justo en tu presupuesto', over: 'Se pasa por {m}', review: 'Un asesor confirma el precio',
-      backTo: 'Para volver a {m}:', backToNo: 'Para acercarte a {m}:', suggestion: 'con «{c}», tu propuesta queda en {t}.', tryIt: 'Probar ese cambio',
       created: 'Listo, armé tu propuesta: {t}. {s}.',
       createdReview: 'Listo, armé tu propuesta. Un asesor confirma su precio.',
       kept: 'Tus diseños se guardan {n} días', renders: '{u} de {n} renders de este diseño',
       contact: 'Contactar a un asesor de ventas', contactHint: 'Se abre WhatsApp con tu diseño ya escrito',
-      reset: 'Empezar de nuevo', resetAsk: '¿Empezar un diseño nuevo? Se borrará la propuesta de esta pantalla.',
+      reset: 'Empezar de nuevo', resetTitle: '¿Empezar un diseño nuevo?', resetBody: 'Se borrará la propuesta y la conversación de esta pantalla.', cancel: 'Cancelar',
       error: 'No pude completar eso. Intenta de nuevo.', offline: 'Sin conexión. Revisa tu internet.', wait: 'Vas muy rápido. Intenta en {n} s.',
       optionLabel: 'Tu propuesta', priceReview: 'Por confirmar',
       photo: 'Foto de tu espacio', photoAdd: 'Sube una foto de tu espacio', photoHint: 'Opcional: el render sale sobre ella',
       photoErr: 'No pude subir la foto. Intenta de nuevo.', photoType: 'Solo fotos JPG, PNG o WEBP.', photoRemove: 'Quitar foto',
       attach: 'Adjuntar una foto de tu espacio',
-      renderHere: 'Tu render aparece aquí', renderHint: 'Confirma los detalles y toca «Ver render» en tu propuesta.',
-      renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Toca «Reintentar» en tu propuesta.',
-      seeRender: 'Ver render', renderReady: 'Render listo', renderPending: 'Preparando…', retry: 'Reintentar',
-      illustrative: 'Render ilustrativo', renderAlt: 'Render ilustrativo de tu propuesta', noRendersLeft: 'Sin renders',
+      renderHere: 'Tu render aparece aquí', renderHint: 'Confirma los detalles y toca «Ver render».', renderHintFirst: 'Aparece cuando armes tu propuesta.',
+      renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Intenta de nuevo.',
+      pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}', pillReview: 'un asesor confirma el precio',
+      backChip: 'Volver al presupuesto: {c} ({t})', closerChip: 'Acercarte al presupuesto: {c} ({t})',
+      seeRender: 'Ver render', retry: 'Reintentar',
+      illustrative: 'Render ilustrativo', renderAlt: 'Render ilustrativo de tu propuesta',
       renderNone: 'Ya usaste los {n} renders de este diseño. Puedes seguir ajustando tu propuesta; un asesor ve los cambios.',
       loadingProducts: 'Cargando productos…', noProducts: 'Por ahora no hay productos en esta categoría.',
       perUnit: '{p} / {u}', priceTbd: 'Precio por confirmar', measures: 'Medidas de tu espacio',
@@ -67,32 +66,43 @@
       powered: 'Con tecnología de Corvex',
       viewFull: 'Ver imagen completa', close: 'Cerrar', zoomIn: 'Acercar', zoomOut: 'Alejar', fit: 'Ajustar a la pantalla',
       zoomHint: 'Rueda, pellizca o doble clic para acercar · arrastra para moverte · Esc para cerrar',
+      startTitle: '¿Cómo quieres planificar tu proyecto?', startHint: 'Elige una forma de empezar. En todas ves precios reales.',
+      modeCatalog: 'Planificar con catálogo', modeCatalogHint: 'Elige un producto del catálogo y arma tu propuesta con tus medidas.',
+      modeChat: 'Planificar con chat', modeChatHint: 'Cuéntale tu idea a {n} y arma tu propuesta conversando.',
+      modeImage: 'Planificar a partir de una imagen', modeImageHint: 'Sube una foto de tu espacio o de una idea que te guste y empieza desde ahí.',
+      modeGo: 'Empezar', back: 'Volver',
+      startHello: 'Hola, soy {n}. Te ayudo a planificar tu proyecto.',
+      dropTitle: 'Suelta tu imagen aquí', dropHint: 'La usamos como foto de tu espacio para el render.',
+      perkPrices: 'Precios reales del catálogo', perkRenders: 'Render ilustrativo de tu diseño', perkAdvisor: 'Un asesor te atiende por WhatsApp',
+      imageTitle: 'Planifica a partir de una imagen', imageHint: 'Sube una foto del lugar donde va tu proyecto o de una idea que te guste.',
+      imageDrop: 'Arrastra una imagen aquí o toca para elegirla', imageFormats: 'JPG, PNG o WEBP', imageChange: 'Cambiar imagen',
+      imageStart: 'Empezar a planificar', imageUploading: 'Subiendo tu imagen…',
+      imageBad: 'No pude leer esa imagen. Prueba con una foto JPG, PNG o WEBP.',
     },
     en: {
       title: 'Project planner', note: 'Estimated total prices · an advisor confirms the final quote',
-      budget: 'How much do you want to invest?', budgetHint: 'Total amount for your project', project: 'Project',
-      details: 'Project details', detailsHint: 'They fill in as you describe your idea', remove: 'Remove',
-      options: 'Your proposal', optionsFor: 'Your proposal for {m}', optionsEmpty: 'Your proposal will show up here once you describe your idea.',
+      budget: 'How much do you want to invest?', budgetHint: 'Total amount for your project', project: 'Catalog',
       placeholderFirst: 'Tell us your idea…', placeholder: 'Ask for a change…',
       placeholderMeasures: 'Size (length × depth)…', placeholderQty: 'How many?',
       send: 'Send', typing: 'Typing…', tinoName: 'Tino', online: 'Replies in seconds', hello: 'What would you like to build? Tell me your idea and I will put together your proposal with real prices.',
       noChat: 'Choose the project type and build your proposal; then try the quick changes.', firstOption: 'Build my proposal',
       fits: 'Fits · {m} to spare', tight: 'Right at your budget', over: '{m} over budget', review: 'An advisor confirms the price',
-      backTo: 'To get back to {m}:', backToNo: 'To get closer to {m}:', suggestion: 'with “{c}”, your proposal comes to {t}.', tryIt: 'Try that change',
       created: 'Done, your proposal is ready: {t}. {s}.',
       createdReview: 'Done, your proposal is ready. An advisor confirms its price.',
       kept: 'Your designs are kept for {n} days', renders: '{u} of {n} renders for this design',
       contact: 'Contact a sales advisor', contactHint: 'WhatsApp opens with your design already written',
-      reset: 'Start over', resetAsk: 'Start a new design? The proposal on this screen will be cleared.',
+      reset: 'Start over', resetTitle: 'Start a new design?', resetBody: 'The proposal and conversation on this screen will be cleared.', cancel: 'Cancel',
       error: 'That did not go through. Please try again.', offline: 'You are offline. Check your connection.', wait: 'Too fast. Try again in {n} s.',
       optionLabel: 'Your proposal', priceReview: 'To be confirmed',
       photo: 'Photo of your space', photoAdd: 'Upload a photo of your space', photoHint: 'Optional: the render is drawn on it',
       photoErr: 'The photo could not be uploaded. Please try again.', photoType: 'Only JPG, PNG or WEBP photos.', photoRemove: 'Remove photo',
       attach: 'Attach a photo of your space',
-      renderHere: 'Your render shows up here', renderHint: 'Confirm the details and tap “See render” on your proposal.',
-      renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Tap “Retry” on your proposal.',
-      seeRender: 'See render', renderReady: 'Render ready', renderPending: 'Preparing…', retry: 'Retry',
-      illustrative: 'Illustrative render', renderAlt: 'Illustrative render of your proposal', noRendersLeft: 'No renders left',
+      renderHere: 'Your render shows up here', renderHint: 'Confirm the details and tap “See render”.', renderHintFirst: 'It shows up once you build your proposal.',
+      renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Please try again.',
+      pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget', pillReview: 'an advisor confirms the price',
+      backChip: 'Back to budget: {c} ({t})', closerChip: 'Closer to budget: {c} ({t})',
+      seeRender: 'See render', retry: 'Retry',
+      illustrative: 'Illustrative render', renderAlt: 'Illustrative render of your proposal',
       renderNone: 'You used the {n} renders for this design. You can keep adjusting your proposal; an advisor sees the changes.',
       loadingProducts: 'Loading products…', noProducts: 'There are no products in this category yet.',
       perUnit: '{p} / {u}', priceTbd: 'Price to be confirmed', measures: 'Your space',
@@ -102,6 +112,18 @@
       powered: 'Powered by Corvex',
       viewFull: 'View full image', close: 'Close', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to screen',
       zoomHint: 'Scroll, pinch or double-click to zoom · drag to move · Esc to close',
+      startTitle: 'How do you want to plan your project?', startHint: 'Pick a way to start. You get real prices either way.',
+      modeCatalog: 'Plan from the catalog', modeCatalogHint: 'Pick a product from the catalog and build your proposal with your measures.',
+      modeChat: 'Plan by chatting', modeChatHint: 'Tell {n} your idea and build your proposal in a conversation.',
+      modeImage: 'Plan from an image', modeImageHint: 'Upload a photo of your space or of an idea you like and start from there.',
+      modeGo: 'Start', back: 'Back',
+      startHello: 'Hi, I’m {n}. I’ll help you plan your project.',
+      dropTitle: 'Drop your image here', dropHint: 'We use it as the photo of your space for the render.',
+      perkPrices: 'Real catalog prices', perkRenders: 'Illustrative render of your design', perkAdvisor: 'An advisor follows up on WhatsApp',
+      imageTitle: 'Plan from an image', imageHint: 'Upload a photo of the place where your project goes or of an idea you like.',
+      imageDrop: 'Drag an image here or tap to choose one', imageFormats: 'JPG, PNG or WEBP', imageChange: 'Change image',
+      imageStart: 'Start planning', imageUploading: 'Uploading your image…',
+      imageBad: 'That image could not be read. Try a JPG, PNG or WEBP photo.',
     },
   }[LANG];
 
@@ -124,6 +146,14 @@
   var MAX_LADO = 1600, CALIDAD = 0.82, CADA_MS = 3000, ESPERA_MAX_MS = 180000;
   /** Productos de cada categoría (la lista del servidor), mientras la página está abierta. */
   var productos = {}, cargando = {}, fallos = {};
+  /**
+   * Antes del planificador, el visitante elige cómo planificar (local.mode:
+   * catálogo, chat o imagen). Con imagen hay un paso más: la elige aquí y se
+   * sube como foto del diseño antes de abrir el planificador.
+   */
+  var pasoImagen = false, imagen = null, errorImagen = null, subiendo = false;
+  /** La plantilla de cada producto (/types/{code}): de ahí salen sus medidas por defecto. */
+  var tipos = {}, pidiendoTipo = {};
 
   function rid(n) {
     var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -234,27 +264,52 @@
   }
 
   // ── estilos ─────────────────────────────────────────────────────────────
-  // El mismo clip del chat web (widget.js) para adjuntar la foto del espacio.
-  var CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>';
   // Y el mismo avión de papel para enviar.
   var SEND = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg>';
+  // Los íconos de las formas de planificar y del paso de la imagen.
+  var LINEA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var ICONOS = {
+    catalog: LINEA + '<rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg>',
+    chat: LINEA + '<path d="M20.5 11.6a8.4 8.4 0 0 1-12.2 7.5L3.5 20.5l1.4-4.6a8.4 8.4 0 1 1 15.6-4.3z"/><path d="M8.4 11.7h.01M12 11.7h.01M15.6 11.7h.01" stroke-width="2.6"/></svg>',
+    image: LINEA + '<rect x="3" y="4" width="18" height="16" rx="2.6"/><circle cx="9" cy="10" r="1.8"/><path d="m21 15.5-4.6-4.6L7.5 20"/></svg>',
+    upload: LINEA + '<path d="M12 15.5V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15.5v3.2A1.3 1.3 0 0 0 5.3 20h13.4a1.3 1.3 0 0 0 1.3-1.3v-3.2"/></svg>',
+    check: LINEA + '<path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    reiniciar: LINEA + '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>',
+  };
   var CSS = [
     // Se aísla de los estilos del sitio salvo la tipografía, para que el bloque se vea de la página.
     ':host{all:initial;display:block;font-family:inherit}',
     '.pl{--bg:#fbf9f6;--soft:#f4efe8;--line:#e6ded3;--ink:#1f1b17;--muted:#70675d;--ok:#2e7d4f;--ok-bg:#e3f2e8;--warn:#9a6200;--warn-bg:#fff1d6;',
     '--bad:#b3261e;--bad-bg:#fce4e2;--grey:#70675d;--grey-bg:#ece7e0;container-type:inline-size;font-family:var(--pl-font,inherit);',
     'color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-sizing:border-box;',
-    'line-height:1.45;font-size:15px;-webkit-font-smoothing:antialiased;text-align:left}',
+    'line-height:1.45;font-size:15px;-webkit-font-smoothing:antialiased;text-align:left;position:relative}',
+    // Confirmación propia (no la del navegador): una tarjeta sobre el planificador, cerca de arriba.
+    '.dlg{position:absolute;inset:0;z-index:30;background:rgba(31,27,23,.38);display:flex;align-items:flex-start;justify-content:center;padding:96px 16px 16px}',
+    '.dlg-card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:24px;box-shadow:0 18px 48px rgba(31,27,23,.25);display:flex;flex-direction:column;gap:10px;text-align:center;align-items:center}',
+    '.dlg-card .ic{width:52px;height:52px;border-radius:50%}.dlg-card .ic svg{width:26px;height:26px}',
+    '.dlg-card b{font-size:18px;line-height:1.3}.dlg-card p{margin:0;color:var(--muted);font-size:14px}',
+    '.dlg-btns{display:flex;gap:10px;margin-top:8px;width:100%}.dlg-btns>*{flex:1;padding:10px 16px;font-size:14px;white-space:nowrap}',
+    '.ghost:hover:not(:disabled){background:var(--c-soft)}',
     '.pl *,.pl *::before,.pl *::after{box-sizing:border-box}',
     '.pl button{font:inherit;cursor:pointer}.pl button:disabled{cursor:default;opacity:.55}',
-    '.head{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:20px 28px;border-bottom:1px solid var(--line)}',
+    '.pl [hidden]{display:none!important}',
+    '.head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:16px 28px;border-bottom:1px solid var(--line)}',
+    // A la derecha de la barra: cuánto quiere invertir (editable) y «Empezar de nuevo».
+    '.hright{display:flex;align-items:center;gap:16px;flex-wrap:wrap}',
     '.head h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}',
-    '.head .note{color:var(--muted);font-size:13px}',
-    '.reset{background:none;border:0;padding:0;color:var(--muted);font-size:13px;text-decoration:underline;margin-left:12px}',
+    // «Empezar de nuevo»: botón de contorno discreto con su ícono; toma el color de marca al pasar.
+    '.reset{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;line-height:1;transition:border-color .15s,color .15s,background .15s}',
+    '.reset svg{width:15px;height:15px;flex:none}',
+    '.reset:hover:not(:disabled),.reset:focus-visible{border-color:var(--c);color:var(--c);background:var(--c-soft);outline:0}',
+    '@media (prefers-reduced-motion:reduce){.reset{transition:none}}',
     // Alto fijo: el bloque no cambia de tamaño con cada mensaje; cada columna hace scroll por dentro.
-    '.body{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.1fr) minmax(240px,1.15fr);height:640px}',
-    '.col{padding:24px;min-width:0;min-height:0}.left{border-right:1px solid var(--line)}.right{border-left:1px solid var(--line)}',
-    '.left,.right{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}',
+    '.body{display:grid;grid-template-columns:minmax(210px,.8fr) minmax(0,2.8fr);height:690px}',
+    '.body.sin-izq{grid-template-columns:minmax(0,1fr)}',
+    '.left>.sec:first-child{margin-top:0}',
+    '.col{padding:24px;min-width:0;min-height:0}.left{border-right:1px solid var(--line);padding:20px 18px}',
+    // La columna del catálogo es una pila: el título y los chips arriba, y la lista de productos llena el resto.
+    '.left{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column}',
+    '.cat{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}.cat .tipos{flex:1 1 auto;min-height:0}',
     '.lbl{display:block;margin:0 0 8px;color:var(--c);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}',
     '.money{display:flex;align-items:center;gap:8px;border:2px solid var(--c);border-radius:14px;padding:8px 16px;background:#fff}',
     '.money span{color:var(--c);font-weight:700;font-size:20px}',
@@ -266,8 +321,10 @@
     '.chip:hover:not(:disabled){border-color:var(--c)}',
     '.chip.on{background:var(--c);border-color:var(--c);color:var(--on)}',
     '.tipos{display:flex;flex-direction:column;gap:10px}',
+    // En el catálogo, chips compactos: muchas categorías caben sin ocupar medio panel.
+    '.tipos .chips{gap:6px}.tipos .chip{padding:5px 10px;font-size:12.5px;border-radius:8px;line-height:1.3}',
     // La lista de productos de la categoría: foto, nombre y precio de referencia.
-    '.prods{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}',
+    '.prods{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:160px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}',
     '.prod{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px;color:var(--ink)}',
     '.prod:hover:not(:disabled){border-color:var(--c)}.prod.on{border:2px solid var(--c);padding:5px}',
     '.prod img,.prod .ph{width:52px;height:52px;border-radius:9px;object-fit:cover;flex:none;background:linear-gradient(135deg,#dfe7ee,#efe6d8)}',
@@ -278,18 +335,27 @@
     '.medir input{width:96px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;color:var(--ink);background:#fff;outline:0}',
     '.medir input:focus{border-color:var(--c)}.medir .area{font-size:13px;color:var(--muted);padding-bottom:9px}',
     '.medir button{border:0;border-radius:999px;background:var(--c);color:var(--on);font-weight:700;padding:10px 18px;margin-left:auto}',
-    '.dets{display:flex;flex-direction:column;gap:6px}',
-    '.det{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:var(--soft);border:1px solid transparent;border-radius:10px;padding:8px 12px}',
-    '.det.new{background:var(--ok-bg);border-color:#8cc5a2}',
-    '.det b{color:var(--c);font-size:11px;letter-spacing:.06em;text-transform:uppercase;min-width:74px}',
-    '.det.new b{color:var(--ok)}',
-    '.det .x{background:none;border:0;color:var(--muted);font-size:16px;line-height:1;padding:2px 4px}',
     '.center{display:flex;flex-direction:column;gap:12px;overflow:hidden}',
     '.center>*{flex:none}',
+    // Con renders: el render ocupa todo el escenario y el chat flota encima, a la
+    // derecha y abajo (≈60 % del alto), sin caja: como los comentarios de un live,
+    // los mensajes van directo sobre el render y los de arriba se pierden en un degradado.
+    '.center.con-render{display:block;position:relative}',
+    '.center.con-render>.render{height:100%}',
+    '.center.con-render>.chat{position:absolute;right:36px;bottom:36px;width:clamp(380px,46%,600px);height:60%;min-height:380px;background:transparent;border:0;border-radius:0;padding:0}',
+    // Los mensajes anclados abajo, sin barra de scroll y con un degradado largo arriba.
+    '.center.con-render .log{scrollbar-width:none}.center.con-render .log::-webkit-scrollbar{display:none}',
+    '.center.con-render .log>:first-child{margin-top:auto}',
+    '.center.con-render .log.fade{-webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.35) 16%,#000 40%);mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.35) 16%,#000 40%)}',
+    '.center.con-render .msg,.center.con-render .dots,.center.con-render .alts>*,.center.con-render .ask,.center.con-render .tray.on{box-shadow:0 2px 10px rgba(31,27,23,.14)}',
+    // El aviso del render vacío va en la parte que el chat deja libre (a su izquierda).
+    '.center.con-render>.render.empty{padding-right:calc(clamp(380px,46%,600px) + 40px)}',
     // El chat en su caja: ocupa el resto del alto bajo el render; los mensajes hacen scroll por dentro.
     '.center>.chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:12px}',
     '.chat>*{flex:none}.alts:empty{display:none}',
     '.log{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}',
+    // Con mensajes arriba (scroll), el borde superior se desvanece: aparecen y desaparecen al desplazarse.
+    '.log.fade{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 64px);mask-image:linear-gradient(to bottom,transparent 0,#000 64px)}',
     '.msg{max-width:88%;padding:12px 16px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}',
     '.msg.me{align-self:flex-end;background:var(--c);color:var(--on);border-bottom-right-radius:6px}',
     '.msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px}',
@@ -298,11 +364,25 @@
     '.reply{border:1.5px solid var(--c);background:#fff;color:var(--c);border-radius:999px;padding:7px 16px;font-weight:600;font-size:14px}',
     '.reply:hover:not(:disabled){background:var(--c);color:var(--on)}',
     // Tino: el encabezado del chat y los tres puntos mientras responde (mismas animaciones del chat web).
-    '.chead{display:flex;align-items:center;gap:10px;padding:0 2px 10px;border-bottom:1px solid var(--line)}',
-    '.chead .tino svg{width:34px;height:38px}',
-    '.chead b{display:block;font-size:14px;line-height:1.2}',
-    '.chead small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}',
-    ".chead small::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok)}",
+    // A la derecha del encabezado del chat: precio y medidas (chips) y el presupuesto, compacto.
+    // Sin chat no está Tino: van a la izquierda, el presupuesto primero.
+    '.presu{display:flex;align-items:center;gap:10px}',
+    '.presu .lbl{margin:0;font-size:11px;letter-spacing:.07em}',
+    '.presu .money{width:150px;gap:6px;border-width:1.5px;border-radius:10px;padding:2px 10px}',
+    '.presu .money span{font-size:14px}.presu .money input{font-size:17px;padding:5px 0}',
+    '.presu .money:focus-within{box-shadow:0 0 0 3px var(--c-soft)}',
+    // Muy angosto (teléfono): no cabe al lado de Tino; va debajo, a todo el ancho.
+    // Teléfono: el presupuesto en su propia fila, a todo el ancho.
+    // Teléfono: el presupuesto en su propia fila a todo el ancho, «Empezar de nuevo» a la derecha
+    // del campo y la píldora en dos líneas si no cabe.
+    '@container (max-width:479px){.hright{width:100%}.presu{flex:1 1 auto;flex-direction:column;align-items:stretch;gap:4px}.presu .money{width:auto}',
+    '.head h2{font-size:18px}.htit small{white-space:nowrap}.hright{flex-wrap:nowrap;align-items:flex-end;gap:10px}.presu{min-width:0}.reset{flex:none;padding:10px;margin-bottom:2px}.reset .rtxt{display:none}.reset svg{width:17px;height:17px}',
+    '.render .pildora{border-radius:14px;align-items:flex-start}.render .pildora i{margin-top:4px}.render .pildora span{white-space:normal}}',
+    // Tino, en la barra del planificador: su figura junto al título y, debajo, que responde en segundos.
+    '.hleft{display:flex;align-items:center;gap:12px;min-width:0}.hleft .tino svg{width:34px;height:38px}',
+    '.htit{display:flex;flex-direction:column;min-width:0}',
+    '.htit small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-top:2px}',
+    ".htit small::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok)}",
     '.tino{line-height:0;flex:none}.tino svg{display:block;overflow:visible}',
     '.typing{align-self:flex-start;display:flex;align-items:flex-end;gap:8px}',
     '.typing .tino svg{width:24px;height:27px}',
@@ -334,28 +414,18 @@
     '.tray b{display:block;font-size:14px}.tray small{color:var(--muted);font-size:13px}',
     '.tray .x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:18px;padding:4px 6px}',
     '.alts{display:flex;flex-wrap:wrap;gap:8px}',
+    '.chip.sug{border-color:#d6b866;background:#fff8e6;color:#5b4512}.chip.sug:hover:not(:disabled){border-color:#b8953c}',
     '.first{align-self:flex-start;border:0;border-radius:999px;background:var(--c);color:var(--on);font-weight:700;padding:12px 22px}',
     '.empty{color:var(--muted);font-size:14px;border:1px dashed var(--line);border-radius:14px;padding:20px;text-align:center}',
-    '.cards{display:flex;flex-direction:column;gap:12px}',
-    '.card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--ink)}',
-    '.card.on{border:2px solid var(--c);padding:11px 13px;box-shadow:0 3px 10px rgba(31,27,23,.06)}',
-    '.card .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;align-items:baseline}',
-    '.card h3{flex:1 1 9em;min-width:0;margin:0;font-size:15px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}',
-    '.card .price{font-weight:700;font-size:16px;white-space:nowrap}',
-    '.card .sum{color:var(--muted);font-size:12px;margin:2px 0 0}',
-    '.card .bar{height:6px;margin:10px 0 8px}.card .pill{padding:3px 10px;font-size:12px}.card .rbtn{padding:4px 12px;font-size:12px}',
-    '.bar{position:relative;height:8px;border-radius:999px;background:var(--grey-bg);margin:14px 0 12px}',
-    '.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}',
-    '.bar em{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}',
-    '.pill{display:inline-block;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700}',
-    '.fits{color:var(--ok);background:var(--ok-bg)}.tight{color:var(--warn);background:var(--warn-bg)}',
-    '.over{color:var(--bad);background:var(--bad-bg)}.review{color:var(--grey);background:var(--grey-bg)}',
-    '.tip{margin-top:12px;background:#fff8e6;border:1px solid #f0dcaa;border-radius:14px;padding:14px;font-size:14px;color:#5b4512}',
-    '.tip b{color:#5b4512}.tip button{margin-top:10px;border:1px solid #d6b866;background:#fff;color:#5b4512;border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px}',
-    '.foot{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:16px 28px;border-top:1px solid var(--line);background:var(--soft)}',
-    '.foot .kept{color:var(--muted);font-size:14px}',
+    // El pie, en una línea delgada: la nota y los renders a la izquierda; el contacto y la firma a la derecha.
+    '.foot{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 28px;border-top:1px solid var(--line);background:var(--soft)}',
+    '.foot.solo-firma{justify-content:center}',
+    '.fizq{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;min-width:0}',
+    ".fnote,.foot .kept{color:var(--muted);font-size:12px}.fnote::after{content:'·';margin-left:6px}",
+    '.fder{display:flex;align-items:center;gap:16px;margin-left:auto}.foot.solo-firma .fder{margin-left:0}',
+    '.foot .primary{padding:8px 18px;font-size:14px}',
     // La misma firma que el chat web (widget.js), pegada al pie.
-    '.powered{font-size:11px;color:var(--muted);text-align:center;padding:0 16px 10px;background:var(--soft)}',
+    '.powered{font-size:11px;color:var(--muted);white-space:nowrap}',
     '.powered a{color:inherit;text-decoration:none}.powered a:hover{color:var(--ink);text-decoration:underline}',
     '.btns{display:flex;gap:10px;flex-wrap:wrap}',
     '.ghost{border:1.5px solid var(--c);background:#fff;color:var(--c);border-radius:999px;padding:11px 22px;font-weight:700}',
@@ -372,22 +442,98 @@
     '.render.empty{border:1.5px dashed var(--line);background:#f6f1ea;padding:16px}',
     '.render.empty b{display:block;font-size:16px;margin-bottom:4px}.render.empty span{color:var(--muted);font-size:13px}',
     '.render img{width:100%;height:100%;object-fit:cover;display:block}',
-    '.render .badge{position:absolute;top:14px;left:14px;background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}',
-    '.render .badge i{width:9px;height:9px;border-radius:50%;display:inline-block}',
+    // Precio y medidas de lo que está en pantalla, en una sola píldora (el punto es el semáforo).
+    '.pildora{position:absolute;top:14px;left:14px;z-index:1;max-width:calc(100% - 80px);text-align:left;background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;color:var(--ink);display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}',
+    '.pildora span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.pildora i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--grey)}',
+    '.pildora i.fits{background:var(--ok)}.pildora i.tight{background:#d99a1e}.pildora i.over{background:var(--bad)}',
+    // Sin renders (no hay escenario): arriba del chat.
+    '.chat>.pildora{position:static;align-self:flex-start;max-width:100%;box-shadow:none;border:1px solid var(--line)}',
     '.render.zoomable img{cursor:zoom-in}',
     '.render .expand{position:absolute;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:999px;background:rgba(31,27,23,.72);color:#fff;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}',
     '.render .expand:hover{background:rgba(31,27,23,.9)}.render .expand:focus-visible{outline:2px solid #fff;outline-offset:2px}',
-    '.render .tag{position:absolute;right:14px;bottom:14px;background:rgba(31,27,23,.82);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px}',
+    // Abajo a la izquierda: abajo a la derecha lo tapa el chat.
+    '.render .tag{position:absolute;left:14px;bottom:14px;background:rgba(31,27,23,.82);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px}',
+    '.render .tag.arriba{top:52px;bottom:auto}',
+    // Arrastrando una imagen: el escenario se vuelve la zona donde soltarla (por encima del chat).
+    '.capa{position:absolute;inset:12px;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;',
+    'border:2px dashed var(--c);border-radius:14px;background:rgba(255,255,255,.9);color:var(--ink);pointer-events:none}',
+    '.capa .ic{width:56px;height:56px;border-radius:50%}.capa .ic svg{width:28px;height:28px}',
+    '.capa b{font-size:18px}.capa span{color:var(--muted);font-size:14px}',
+    '.center.arrastrando>.render{z-index:5}.center.arrastrando .capa{display:flex}',
+    // Con la foto subida (sin render todavía): su aviso de espera o de fallo, arriba al centro.
+    '.rwait{position:absolute;left:50%;top:28%;transform:translateX(-50%);background:rgba(255,255,255,.94);border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px rgba(31,27,23,.14);max-width:80%}',
+    '.rwait b{display:block;font-size:15px}.rwait span{color:var(--muted);font-size:13px}',
     '.spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--c);border-radius:50%;margin:0 auto 10px;animation:pl-spin 1s linear infinite}',
     '@keyframes pl-spin{to{transform:rotate(360deg)}}',
-    '.cfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}',
     '.rbtn{border:1.5px solid var(--c);background:#fff;color:var(--c);border-radius:999px;padding:5px 14px;font-weight:700;font-size:13px}',
     '.rbtn.done{border-color:var(--line);color:var(--muted)}',
+    '.render .rbtn{background:var(--c);border-color:var(--c);color:var(--on);padding:8px 18px;font-size:14px;margin-top:12px}',
+    '.render .ract{position:absolute;left:14px;bottom:14px}.render .ract .rbtn{margin-top:0;box-shadow:0 2px 8px rgba(0,0,0,.18)}',
+    // Primer paso: cómo quiere planificar. Mismo alto que el planificador: la página no salta al elegir.
+    '.start,.step{min-height:690px;padding:40px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center}',
+    '.start h3,.step h3{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25}',
+    '.sub{margin:8px auto 0;color:var(--muted);font-size:15px;max-width:520px}',
+    // La bienvenida: un halo suave del color de marca, Tino que saluda y el título más grande.
+    '.start{background:radial-gradient(80% 55% at 50% 0%,var(--c-soft),transparent 72%)}',
+    '.start h3{font-size:30px}',
+    '.shead{display:flex;flex-direction:column;align-items:center}',
+    '.hola{display:flex;align-items:flex-end;gap:10px;margin-bottom:14px}.hola .tino svg{width:44px;height:50px}',
+    '.globo{background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:9px 14px;font-size:14px;color:var(--ink);box-shadow:0 4px 14px rgba(31,27,23,.06);text-align:left}',
+    '.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;width:100%;max-width:980px}',
+    '.mode{display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;background:#fff;border:1px solid var(--line);border-radius:20px;padding:0;overflow:hidden;color:var(--ink);box-shadow:0 2px 10px rgba(31,27,23,.04);transition:border-color .15s,box-shadow .2s,transform .2s}',
+    '.mode:hover,.mode:focus-visible{border-color:var(--c);box-shadow:0 14px 30px rgba(31,27,23,.12);transform:translateY(-4px);outline:0}',
+    '.mode .ic{display:none}',
+    '.mb{display:flex;flex-direction:column;gap:8px;padding:18px 20px 20px;flex:1}',
+    // Cada forma de planificar con su ilustración, en los tonos de la marca.
+    '.prev{position:relative;height:136px;background:var(--c-soft);overflow:hidden;display:flex;align-items:center;justify-content:center}',
+    '.pgrid{display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:36px;gap:8px}',
+    '.pcel{border-radius:9px;background:var(--c-mid);opacity:.7}.pcel.on{background:var(--c);opacity:1;box-shadow:0 0 0 3px #fff,0 6px 14px rgba(31,27,23,.18);transform:scale(1.08)}',
+    '.pchat{display:flex;flex-direction:column;gap:8px;width:64%;margin-left:44px}',
+    '.pb{height:16px;border-radius:999px;background:#fff;box-shadow:0 2px 6px rgba(31,27,23,.06)}.pb.a{width:78%}.pb.b{width:58%;align-self:flex-end;background:var(--c)}.pb.c{width:50%}',
+    '.ptino{position:absolute;left:16px;bottom:10px}.ptino svg{width:30px;height:34px}',
+    '.pf{position:relative;width:150px;height:96px;border-radius:12px;background:linear-gradient(#eef4f7,#fff);border:4px solid #fff;box-shadow:0 8px 18px rgba(31,27,23,.14);overflow:hidden;transform:rotate(-4deg)}',
+    '.pf .sol{position:absolute;top:12px;right:18px;width:18px;height:18px;border-radius:50%;background:#f1c76a}',
+    '.pf .m1{position:absolute;left:-14px;bottom:0;width:96px;height:58px;background:var(--c-mid);clip-path:polygon(0 100%,50% 0,100% 100%)}',
+    '.pf .m2{position:absolute;left:46px;bottom:0;width:116px;height:46px;background:var(--c);clip-path:polygon(0 100%,50% 0,100% 100%)}',
+    '.pup{position:absolute;left:calc(50% + 52px);bottom:16px;width:36px;height:36px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;box-shadow:0 6px 14px rgba(31,27,23,.22)}.pup svg{width:18px;height:18px}',
+    '.mode:hover .pcel.on,.mode:focus-visible .pcel.on{transform:scale(1.14)}.mode:hover .pf,.mode:focus-visible .pf{transform:rotate(-1deg)}',
+    '.pcel,.pf{transition:transform .25s}',
+    // Lo que ofrece este planificador, debajo de las tarjetas.
+    '.perks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 24px;color:var(--muted);font-size:13px}',
+    '.perks li{display:flex;align-items:center;gap:6px}.perks svg{width:16px;height:16px;color:var(--ok);flex:none}',
+    '.ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--c-soft);color:var(--c);flex:none}',
+    '.ic svg{width:26px;height:26px}',
+    '.mode b{font-size:17px;line-height:1.3}.mode small{color:var(--muted);font-size:14px;line-height:1.45;flex:1}',
+    '.mode .go{color:var(--c);font-weight:700;font-size:14px;display:inline-flex;gap:6px;transition:gap .15s}.mode:hover .go,.mode:focus-visible .go{gap:10px}',
+    '@media (prefers-reduced-motion:reduce){.mode,.pcel,.pf,.mode .go{transition:none}.mode:hover,.mode:focus-visible{transform:none}}',
+    // Paso de la imagen: elegirla (o arrastrarla), verla y empezar.
+    '.step .in{width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px}',
+    '.back{align-self:flex-start;background:none;border:0;padding:4px 0;color:var(--muted);font-size:14px}',
+    '.back:hover:not(:disabled){color:var(--ink)}',
+    '.drop{width:100%;min-height:240px;border:2px dashed var(--line);border-radius:18px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;color:var(--ink)}',
+    '.drop:hover,.drop:focus-visible,.drop.over{border-color:var(--c);background:var(--c-soft);outline:0}',
+    '.drop b{font-size:15px}.drop small{color:var(--muted);font-size:13px}',
+    '.pick{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#fff;text-align:left}',
+    '.pick img{display:block;width:100%;height:300px;object-fit:contain;background:#f6f1ea}',
+    '.pick .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}',
+    '.pick .row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}',
+    '.link{background:none;border:0;padding:0;color:var(--c);font-weight:700;font-size:14px;flex:none}',
+    '.serr{color:var(--bad);background:var(--bad-bg);border-radius:12px;padding:10px 14px;font-size:14px;text-align:left}',
+    '.step .primary{align-self:center;min-width:240px}.step .primary:disabled{opacity:.45;cursor:default;filter:none}',
+    // Angosto: las formas de planificar en filas compactas (ícono a la izquierda), una debajo de otra.
+    '@container (max-width:819px){.start,.step{min-height:0;padding:28px 16px;gap:22px}.start h3,.step h3{font-size:21px}.pick img{height:220px}.step .primary{align-self:stretch}',
+    '.modes{gap:12px}.mode{flex-direction:row;align-items:flex-start;gap:14px;padding:16px;border-radius:18px}.prev{display:none}.mode .ic{display:grid;width:44px;height:44px}',
+    '.mb{padding:0;gap:4px}.mode b{font-size:16px}.mode small{font-size:13px}.mode .go{font-size:13px}.start h3{font-size:22px}.hola{margin-bottom:10px}.perks{flex-direction:column;align-items:flex-start;gap:6px}}',
     // Una columna en contenedores angostos (el ancho del bloque, no de la ventana):
     // chat y render → presupuesto y proyecto → propuesta y detalles → botones.
-    '@container (max-width:819px){.body{grid-template-columns:1fr;height:auto}.left,.right{overflow:visible}.center{order:1;overflow:visible}.left{order:2;border-right:0;border-top:1px solid var(--line)}',
-    '.right{order:3;border-left:0;border-top:1px solid var(--line)}.col{padding:20px 16px}.head{padding:18px 16px}',
-    '.foot{flex-direction:column;align-items:stretch;padding:16px}.btns>*{flex:1}.center>.chat{flex:none}.log{flex:none;height:300px}.money input{font-size:26px}}',
+    '@container (max-width:819px){.body,.body.sin-izq{grid-template-columns:1fr;height:auto}.left{overflow:visible}.prods{flex:none;max-height:340px}.center{order:1;overflow:visible}.left{order:2;border-right:0;border-top:1px solid var(--line)}',
+    '.col{padding:20px 16px}.head{padding:18px 16px}',
+    '.foot{flex-direction:column;align-items:stretch;padding:10px 16px;gap:8px}.fizq{flex-direction:column;gap:2px}.fnote::after{content:none}.fder{margin-left:0;flex-direction:column;align-items:stretch;gap:8px}.powered{text-align:center}.btns>*{flex:1}.center>.chat{flex:none}.log{flex:none;height:300px}.money input{font-size:26px}',
+    // Angosto no hay espacio para superponer: el render arriba y el chat debajo.
+    '.center.con-render{display:flex;flex-direction:column;gap:12px}.center.con-render>.render{height:260px}.center.con-render>.render.empty{padding-right:16px}',
+    '.center.con-render>.chat{position:static;width:auto;height:auto;min-height:0;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:12px}',
+    '.center.con-render .log>:first-child{margin-top:0}}',
   ].join('');
 
   // ── vista ───────────────────────────────────────────────────────────────
@@ -421,27 +567,39 @@
     var color = ACCENT || (/^#[0-9a-f]{6}$/i.test(config.accent || '') ? config.accent : '#8B6549');
     var style = el('style'); style.textContent = CSS; root.appendChild(style);
     var pl = el('section', 'pl');
+    ui.pl = pl;
     pl.setAttribute('aria-label', config.title || T.title);
     pl.style.setProperty('--c', color);
     pl.style.setProperty('--on', contraste(color));
+    pl.style.setProperty('--c-soft', mezclar(color, '#ffffff', 0.88));
+    pl.style.setProperty('--c-mid', mezclar(color, '#ffffff', 0.55));
+    ui.color = color;
 
     var head = el('header', 'head');
-    head.appendChild(el('h2', null, config.title || T.title));
-    var nota = el('div', 'note', T.note);
-    nota.appendChild(boton('reset', T.reset, reiniciar));
-    head.appendChild(nota);
-
-    var body = el('div', 'body');
-    // Izquierda: presupuesto, tipo de proyecto y detalles.
-    var left = el('div', 'col left');
+    // Con chat: Tino (igual que en el chat web) junto al título y que responde en segundos.
+    var izqH = el('div', 'hleft');
+    if (config.chat) {
+      var fig = el('span', 'tino');
+      fig.innerHTML = tino(color, 'cab');
+      izqH.appendChild(fig);
+    }
+    var titulo = el('div', 'htit');
+    titulo.appendChild(el('h2', null, config.title || T.title));
+    if (config.chat) titulo.appendChild(el('small', null, T.online));
+    izqH.appendChild(titulo);
+    head.appendChild(izqH);
+    // Cuánto quiere invertir: arriba, siempre a la vista y fuera del render.
+    var presu = el('div', 'presu');
+    ui.presu = presu;
     var lbl = el('label', 'lbl', T.budget);
+    lbl.htmlFor = 'pl-budget';
     var money = el('div', 'money');
     money.appendChild(el('span', null, simbolo()));
     ui.budget = el('input');
     ui.budget.inputMode = 'numeric';
     ui.budget.autocomplete = 'off';
     ui.budget.id = 'pl-budget';
-    lbl.htmlFor = 'pl-budget';
+    ui.budget.title = T.budgetHint;
     ui.budget.addEventListener('input', function () {
       var limpio = ui.budget.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
       ui.budget.value = limpio ? Number(limpio).toLocaleString('en-US') : '';
@@ -449,14 +607,61 @@
     ui.budget.addEventListener('change', guardarPresupuesto);
     ui.budget.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.budget.blur(); } });
     money.appendChild(ui.budget);
-    left.appendChild(lbl);
-    left.appendChild(money);
-    left.appendChild(el('p', 'hint', T.budgetHint));
-    var secTipo = el('div', 'sec');
+    presu.appendChild(lbl);
+    presu.appendChild(money);
+    var derecha = el('div', 'hright');
+    derecha.appendChild(presu);
+    ui.reset = boton('reset', null, reiniciar);
+    var giro = el('span');
+    giro.innerHTML = ICONOS.reiniciar;
+    ui.reset.appendChild(giro.firstChild);
+    ui.reset.appendChild(el('span', 'rtxt', T.reset));
+    // En el teléfono queda solo el ícono: el nombre va como etiqueta accesible y título.
+    ui.reset.setAttribute('aria-label', T.reset);
+    ui.reset.title = T.reset;
+    derecha.appendChild(ui.reset);
+    head.appendChild(derecha);
+    // Precio y medidas de lo que está en pantalla: va sobre el render (o arriba del chat).
+    // Lo que aparece en el escenario mientras arrastran una imagen (solo con renders: es la foto del diseño).
+    ui.capa = el('div', 'capa');
+    var capaIc = el('span', 'ic');
+    capaIc.innerHTML = ICONOS.upload;
+    ui.capa.appendChild(capaIc);
+    ui.capa.appendChild(el('b', null, T.dropTitle));
+    ui.capa.appendChild(el('span', null, T.dropHint));
+    ui.pill = el('div', 'pildora');
+    ui.pill.setAttribute('aria-live', 'polite');
+    ui.pill.hidden = true;
+
+    // Los pasos previos: cómo quiere planificar y, si es a partir de una imagen, cuál.
+    ui.start = el('div', 'start');
+    ui.image = el('div', 'step');
+    ui.stepFile = el('input');
+    ui.stepFile.type = 'file';
+    // Cualquier imagen que el navegador pueda abrir: se convierte a JPG antes de subirla.
+    ui.stepFile.accept = 'image/*';
+    ui.stepFile.className = 'sr';
+    ui.stepFile.tabIndex = -1;
+    ui.stepFile.addEventListener('change', function () {
+      var f0 = ui.stepFile.files && ui.stepFile.files[0];
+      ui.stepFile.value = '';
+      if (f0) elegirImagen(f0);
+    });
+    pintarInicio();
+
+    var body = el('div', 'body');
+    ui.body = body;
+    // Izquierda: el catálogo. Sin catálogo a la vista (chat o imagen) la columna no se muestra.
+    var left = el('div', 'col left');
+    ui.left = left;
+    // El catálogo: tipos, categorías y productos. Solo al planificar con catálogo
+    // (con chat o desde una imagen, el agente busca los productos).
+    var secTipo = el('div', 'sec cat');
     secTipo.appendChild(el('span', 'lbl', T.project));
     ui.types = el('div', 'tipos');
     secTipo.appendChild(ui.types);
     left.appendChild(secTipo);
+    ui.catalogo = secTipo;
 
     // La foto del espacio: base del render (opcional). Con chat se adjunta con
     // el clip, como en el chat web; sin chat va debajo de los detalles.
@@ -470,9 +675,9 @@
       ui.file.addEventListener('change', function () { var f0 = ui.file.files && ui.file.files[0]; ui.file.value = ''; if (f0) subirFoto(f0); });
     }
 
-    // Centro, de arriba abajo: el render (haya o no), la conversación, los
-    // cambios rápidos y donde se escribe. Alto fijo: lo que crece es el chat, con scroll.
-    var center = el('div', 'col center');
+    // Centro: con renders, el render a todo el escenario y el chat flotando encima
+    // (a la derecha y abajo); sin renders, solo el chat. Alto fijo: los mensajes hacen scroll.
+    var center = el('div', 'col center' + (config.features && config.features.renders ? ' con-render' : ''));
     ui.center = center;
     if (config.features && config.features.renders) {
       ui.render = el('div', 'render empty');
@@ -483,20 +688,15 @@
     var chat = el('div', 'chat');
     center.appendChild(chat);
     ui.color = color;
-    if (config.chat) {
-      // Con quién habla: Tino, igual que en el chat web.
-      var cab = el('div', 'chead');
-      var fig = el('span', 'tino');
-      fig.innerHTML = tino(color, 'cab');
-      cab.appendChild(fig);
-      var quien = el('span');
-      quien.appendChild(el('b', null, T.tinoName));
-      quien.appendChild(el('small', null, T.online));
-      cab.appendChild(quien);
-      chat.appendChild(cab);
-    }
+    // Sin renders no hay escenario: la píldora va arriba del chat.
+    if (!ui.render) chat.appendChild(ui.pill);
     ui.log = el('div', 'log');
     ui.log.setAttribute('aria-live', 'polite');
+    ui.log.addEventListener('scroll', desvanecer, { passive: true });
+    // Si estaba al final, sigue al final cuando su alto cambia (aparecen los
+    // cambios rápidos, el encabezado se acomoda, cargan las fuentes del sitio).
+    if (window.ResizeObserver) new ResizeObserver(seguirAlFinal).observe(ui.log);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(seguirAlFinal);
     chat.appendChild(ui.log);
     ui.alts = el('div', 'alts');
     chat.appendChild(ui.alts);
@@ -510,7 +710,8 @@
       if (conFoto) {
         ui.clip = el('button', 'clip');
         ui.clip.type = 'button';
-        ui.clip.innerHTML = CLIP;
+        // El de imagen (como la opción «a partir de una imagen»): lo que se adjunta es una foto.
+        ui.clip.innerHTML = ICONOS.image;
         ui.clip.title = T.attach;
         ui.clip.setAttribute('aria-label', T.attach);
         ui.clip.addEventListener('click', function () { if (!ocupado) ui.file.click(); });
@@ -541,44 +742,32 @@
       // Sin chat, las medidas (o la cantidad) del producto elegido se escriben
       // aquí y arman la propuesta. Con chat se dicen en la conversación.
       ui.medir = el('div');
-      center.appendChild(ui.medir);
+      chat.appendChild(ui.medir);
     }
 
-    // Derecha: una sola propuesta (la activa) con su semáforo y, debajo, los
-    // detalles del proyecto. Las versiones anteriores no se muestran.
-    var right = el('div', 'col right');
-    ui.optionsTitle = el('span', 'lbl');
-    right.appendChild(ui.optionsTitle);
-    ui.cards = el('div', 'cards');
-    right.appendChild(ui.cards);
-    ui.tip = el('div');
-    right.appendChild(ui.tip);
-    var secDet = el('div', 'sec');
-    secDet.appendChild(el('span', 'lbl', T.details));
-    ui.details = el('div', 'dets');
-    secDet.appendChild(ui.details);
-    secDet.appendChild(el('p', 'hint', T.detailsHint));
-    right.appendChild(secDet);
+    // Sin chat, la foto del espacio va en la columna del catálogo (sin chat solo
+    // se planifica con catálogo). Con chat se adjunta con el clip.
     if (conFoto && !config.chat) {
       ui.photo = el('div', 'sec');
-      right.appendChild(ui.photo);
-      right.appendChild(ui.file);
+      left.appendChild(ui.photo);
+      left.appendChild(ui.file);
     }
 
     body.appendChild(left);
     body.appendChild(center);
-    body.appendChild(right);
 
     var foot = el('footer', 'foot');
+    ui.foot = foot;
+    var izq = el('div', 'fizq');
+    ui.fizq = izq;
+    izq.appendChild(el('span', 'fnote', T.note));
     ui.kept = el('span', 'kept');
-    foot.appendChild(ui.kept);
+    izq.appendChild(ui.kept);
+    foot.appendChild(izq);
+    var der = el('div', 'fder');
     // «Contactar a un asesor»: no se crea cotización; abre el WhatsApp de la empresa con el diseño escrito.
     ui.btns = el('div', 'btns');
-    foot.appendChild(ui.btns);
-
-    pl.appendChild(head);
-    pl.appendChild(body);
-    pl.appendChild(foot);
+    der.appendChild(ui.btns);
     // La firma: enlace a Corvex (nueva pestaña) si el servicio trae la URL; si no, texto.
     var firma = el('div', 'powered');
     if (/^https:\/\//.test(config.poweredByUrl || '')) {
@@ -588,8 +777,271 @@
       a.rel = 'noopener';
       firma.appendChild(a);
     } else firma.textContent = T.powered;
-    pl.appendChild(firma);
+    der.appendChild(firma);
+    foot.appendChild(der);
+
+    pl.appendChild(head);
+    pl.appendChild(ui.start);
+    pl.appendChild(ui.image);
+    pl.appendChild(ui.stepFile);
+    pl.appendChild(body);
+    pl.appendChild(foot);
+    if (ui.render) prepararArrastre();
+    // Nada a la vista hasta saber qué paso toca (mostrar): sin parpadeos al cargar.
+    ui.start.hidden = ui.image.hidden = ui.body.hidden = ui.foot.hidden = ui.reset.hidden = ui.presu.hidden = true;
     root.appendChild(pl);
+  }
+
+  // ── primeros pasos ─────────────────────────────────────────────────────
+  /**
+   * Las formas de planificar que este planificador puede ofrecer: con chat si
+   * tiene un agente que conversa; a partir de una imagen si además hace renders
+   * (la imagen se guarda como la foto del diseño, que solo existe con renders,
+   * y sin catálogo a la vista es el agente quien arma la propuesta).
+   */
+  function modos() {
+    var m = ['catalog'];
+    if (config.chat) m.push('chat');
+    if (config.chat && config.features && config.features.renders && config.rendersMax > 0) m.push('image');
+    return m;
+  }
+
+  /** El catálogo se ve solo al planificar con catálogo; con chat o imagen, la propuesta sale de la conversación. */
+  function conCatalogo() {
+    return local.mode !== 'chat' && local.mode !== 'image';
+  }
+
+  /** Qué se ve: las formas de planificar, el paso de la imagen o el planificador. */
+  function mostrar() {
+    var paso = local.mode ? 'plan' : pasoImagen ? 'image' : 'start';
+    ui.start.hidden = paso !== 'start';
+    ui.image.hidden = paso !== 'image';
+    ui.body.hidden = paso !== 'plan';
+    ui.foot.hidden = false;
+    ui.fizq.hidden = paso !== 'plan';
+    ui.btns.hidden = paso !== 'plan';
+    ui.foot.classList.toggle('solo-firma', paso !== 'plan');
+    ui.reset.hidden = paso !== 'plan';
+    ui.presu.hidden = paso !== 'plan';
+    ui.catalogo.hidden = !conCatalogo();
+    // La izquierda solo tiene el catálogo: sin él, el centro toma su lugar.
+    ui.left.hidden = !conCatalogo();
+    ui.body.classList.toggle('sin-izq', !conCatalogo());
+  }
+
+  function pintarInicio() {
+    ui.start.textContent = '';
+    var cab = el('div', 'shead');
+    if (config.chat) {
+      // Tino saluda (como en el chat web).
+      var hola = el('div', 'hola');
+      var fig = el('span', 'tino');
+      fig.innerHTML = tino(ui.color, 'hola');
+      hola.appendChild(fig);
+      hola.appendChild(el('span', 'globo', f(T.startHello, { n: T.tinoName })));
+      cab.appendChild(hola);
+    }
+    cab.appendChild(el('h3', null, T.startTitle));
+    cab.appendChild(el('p', 'sub', T.startHint));
+    ui.start.appendChild(cab);
+    var textos = {
+      catalog: [T.modeCatalog, T.modeCatalogHint],
+      chat: [T.modeChat, f(T.modeChatHint, { n: T.tinoName })],
+      image: [T.modeImage, T.modeImageHint],
+    };
+    var lista = el('div', 'modes');
+    modos().forEach(function (m) {
+      var b = boton('mode', null, function () { elegirModo(m); });
+      b.setAttribute('data-mode', m);
+      // En el teléfono va el ícono; en pantallas amplias, la ilustración.
+      var ic = el('span', 'ic');
+      ic.innerHTML = ICONOS[m];
+      b.appendChild(ic);
+      b.appendChild(ilustracion(m));
+      var cuerpo = el('span', 'mb');
+      cuerpo.appendChild(el('b', null, textos[m][0]));
+      cuerpo.appendChild(el('small', null, textos[m][1]));
+      var ir = el('span', 'go', T.modeGo);
+      ir.appendChild(el('span', null, '→'));
+      cuerpo.appendChild(ir);
+      b.appendChild(cuerpo);
+      lista.appendChild(b);
+    });
+    ui.start.appendChild(lista);
+    // Lo que ofrece este planificador según su configuración.
+    var ventajas = [T.perkPrices];
+    if (config.features && config.features.renders && config.rendersMax > 0) ventajas.push(T.perkRenders);
+    if (config.features && config.features.contact) ventajas.push(T.perkAdvisor);
+    var fila = el('ul', 'perks');
+    ventajas.forEach(function (v) {
+      var li = el('li');
+      var palomita = el('span');
+      palomita.innerHTML = ICONOS.check;
+      li.appendChild(palomita.firstChild);
+      li.appendChild(el('span', null, v));
+      fila.appendChild(li);
+    });
+    ui.start.appendChild(fila);
+  }
+
+  /** El dibujo de cada forma de planificar (sin texto ni datos: solo formas en los colores de la marca). */
+  function ilustracion(m) {
+    var p = el('span', 'prev');
+    p.setAttribute('aria-hidden', 'true');
+    if (m === 'catalog') {
+      var g = el('span', 'pgrid');
+      for (var i = 0; i < 6; i++) g.appendChild(el('span', 'pcel' + (i === 4 ? ' on' : '')));
+      p.appendChild(g);
+    } else if (m === 'chat') {
+      var c = el('span', 'pchat');
+      c.appendChild(el('span', 'pb a'));
+      c.appendChild(el('span', 'pb b'));
+      c.appendChild(el('span', 'pb c'));
+      p.appendChild(c);
+      var t = el('span', 'ptino');
+      t.innerHTML = tino(ui.color, 'prev');
+      p.appendChild(t);
+    } else {
+      var foto = el('span', 'pf');
+      foto.appendChild(el('i', 'sol'));
+      foto.appendChild(el('i', 'm1'));
+      foto.appendChild(el('i', 'm2'));
+      p.appendChild(foto);
+      var sube = el('span', 'pup');
+      sube.innerHTML = ICONOS.upload;
+      p.appendChild(sube);
+    }
+    return p;
+  }
+
+  function elegirModo(m) {
+    if (m === 'image') {
+      pasoImagen = true;
+      errorImagen = null;
+      mostrar();
+      pintarPasoImagen();
+      var zona = ui.image.querySelector('.drop');
+      if (zona) zona.focus();
+      return;
+    }
+    local.mode = m;
+    guardar();
+    mostrar();
+    cargarSesion();
+  }
+
+  function pintarPasoImagen() {
+    ui.image.textContent = '';
+    var caja = el('div', 'in');
+    var volver = boton('back', '← ' + T.back, function () {
+      if (subiendo) return;
+      pasoImagen = false;
+      soltarImagen();
+      errorImagen = null;
+      mostrar();
+    });
+    volver.disabled = subiendo;
+    caja.appendChild(volver);
+    var cab = el('div');
+    cab.appendChild(el('h3', null, T.imageTitle));
+    cab.appendChild(el('p', 'sub', T.imageHint));
+    caja.appendChild(cab);
+
+    if (imagen) {
+      var vista = el('div', 'pick');
+      var img = el('img');
+      img.alt = '';
+      img.src = imagen.url;
+      // El navegador no la sabe abrir (p. ej. HEIC fuera de Safari): no se podría convertir ni subir.
+      img.addEventListener('error', function () { soltarImagen(); errorImagen = T.imageBad; pintarPasoImagen(); });
+      vista.appendChild(img);
+      var fila = el('div', 'row');
+      fila.appendChild(el('span', null, imagen.archivo.name || ''));
+      var cambiar = boton('link', T.imageChange, function () { if (!subiendo) ui.stepFile.click(); });
+      cambiar.disabled = subiendo;
+      fila.appendChild(cambiar);
+      vista.appendChild(fila);
+      caja.appendChild(vista);
+    } else {
+      var zona = boton('drop', null, function () { ui.stepFile.click(); });
+      var ic = el('span', 'ic');
+      ic.innerHTML = ICONOS.upload;
+      zona.appendChild(ic);
+      zona.appendChild(el('b', null, T.imageDrop));
+      zona.appendChild(el('small', null, T.imageFormats));
+      zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('over'); });
+      zona.addEventListener('dragleave', function () { zona.classList.remove('over'); });
+      zona.addEventListener('drop', function (e) {
+        e.preventDefault();
+        zona.classList.remove('over');
+        var f0 = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f0) elegirImagen(f0);
+      });
+      caja.appendChild(zona);
+    }
+    if (errorImagen) {
+      var err = el('div', 'serr', errorImagen);
+      err.setAttribute('role', 'alert');
+      caja.appendChild(err);
+    }
+    var empezar = boton('primary', subiendo ? T.imageUploading : T.imageStart + ' →', empezarConImagen);
+    empezar.disabled = !imagen || subiendo;
+    caja.appendChild(empezar);
+    ui.image.appendChild(caja);
+  }
+
+  function elegirImagen(archivo) {
+    errorImagen = null;
+    soltarImagen();
+    if (!/^image\//.test(archivo.type || '')) errorImagen = T.imageBad;
+    else imagen = { archivo: archivo, url: URL.createObjectURL(archivo) };
+    pintarPasoImagen();
+  }
+
+  function soltarImagen() {
+    if (imagen && imagen.url) URL.revokeObjectURL(imagen.url);
+    imagen = null;
+  }
+
+  /**
+   * Crea el diseño, le sube la imagen (reducida a JPG, como la foto del
+   * espacio) y abre el planificador. El diseño se recuerda en este navegador
+   * solo cuando la imagen quedó arriba: si algo falla, sigue en este paso.
+   */
+  function empezarConImagen() {
+    if (!imagen || subiendo) return;
+    subiendo = true;
+    errorImagen = null;
+    pintarPasoImagen();
+    var archivo = imagen.archivo;
+    var sesion = local.session ? Promise.resolve({ ok: true }) : pedir('POST', '/sessions', {}).then(function (res) {
+      if (res.ok) local.session = res.data.session;
+      return res;
+    });
+    sesion.then(function (res) {
+      if (!res.ok) return res;
+      return comprimir(archivo).then(function (data) {
+        return pedir('POST', ruta('/photo'), { data: data, name: archivo.name });
+      }, function () {
+        return { ok: false, status: 0, data: { message: T.imageBad } };
+      });
+    }).then(function (res) {
+      subiendo = false;
+      if (!res.ok) {
+        // El diseño venció entre un paso y otro: el próximo intento crea otro.
+        if (res.status === 404) local.session = null;
+        errorImagen = motivo(res);
+        pintarPasoImagen();
+        return;
+      }
+      estado = res.data;
+      local.mode = 'image';
+      pasoImagen = false;
+      soltarImagen();
+      guardar();
+      mostrar();
+      pintar();
+    });
   }
 
   function activa() {
@@ -612,14 +1064,16 @@
     if (!estado) return;
     pintarPresupuesto();
     pintarTipos();
-    pintarDetalles();
+    pintarPildora();
     pintarConversacion();
     pintarMedidas();
     pintarCambios();
-    pintarOpciones();
     pintarFoto();
     pintarRender();
     pintarContacto();
+    // Al final, con todo pintado (los cambios rápidos achican el chat): al último mensaje.
+    ui.log.scrollTop = ui.log.scrollHeight;
+    desvanecer();
     seguirRenders();
     var u = estado.renders || {};
     // Tope por diseño (la sesión), del playbook del agente: como las imágenes por cotización.
@@ -689,20 +1143,35 @@
     var r = o && o.render;
     ui.render.textContent = '';
     ui.render.className = 'render' + (r && r.status === 'ready' && r.url ? '' : ' empty');
+    ui.render.appendChild(ui.pill);
+    ui.render.appendChild(ui.capa);
     if (r && r.status === 'ready' && r.url) {
       var img = el('img');
       img.src = url(r.url);
       img.alt = T.renderAlt;
       ui.render.appendChild(img);
       ampliable(img, T.optionLabel + ' · ' + o.title);
-      var b = o.budget || {};
-      var badge = el('span', 'badge');
-      var punto = el('i');
-      punto.style.background = b.status === 'over' ? 'var(--bad)' : b.status === 'tight' ? '#d99a1e' : b.status === 'fits' ? 'var(--ok)' : 'var(--grey)';
-      badge.appendChild(punto);
-      badge.appendChild(document.createTextNode(T.optionLabel + (textoEstado(o) ? ' · ' + textoEstado(o) : '')));
-      ui.render.appendChild(badge);
       ui.render.appendChild(el('span', 'tag', T.illustrative));
+      return;
+    }
+    var ver = o ? botonVerRender(o) : null;
+    // La foto de su espacio (la subió o la arrastró aquí): se ve en el escenario hasta que haya render.
+    if (estado.photo) {
+      ui.render.className = 'render';
+      var suya = el('img');
+      suya.src = url(estado.photo.url);
+      suya.alt = T.photo;
+      ui.render.appendChild(suya);
+      ui.render.appendChild(el('span', 'tag arriba', T.photo));
+      ampliable(suya, T.photo);
+      if (r && (r.status === 'pending' || r.status === 'failed')) {
+        var aviso2 = el('div', 'rwait');
+        if (r.status === 'pending') aviso2.appendChild(el('div', 'spin'));
+        aviso2.appendChild(el('b', null, r.status === 'pending' ? T.renderWait : T.renderFail));
+        if (r.status === 'pending') aviso2.appendChild(el('span', null, T.renderWaitHint));
+        ui.render.appendChild(aviso2);
+      }
+      if (ver) { var acc0 = el('div', 'ract'); acc0.appendChild(ver); ui.render.appendChild(acc0); }
       return;
     }
     var p = productoElegido();
@@ -713,8 +1182,9 @@
       ref.src = url(p.image.replace('size=thumb&', ''));
       ref.alt = p.name;
       ui.render.appendChild(ref);
-      ui.render.appendChild(el('span', 'tag', T.reference));
+      ui.render.appendChild(el('span', 'tag arriba', T.reference));
       ampliable(ref, p.name);
+      if (ver) { var acc = el('div', 'ract'); acc.appendChild(ver); ui.render.appendChild(acc); }
       return;
     }
     var caja = el('div');
@@ -726,10 +1196,102 @@
       caja.appendChild(el('b', null, T.renderHere));
       var u = estado.renders || {};
       var sinQuedar = (u.max || 0) > 0 && (u.used || 0) >= u.max;
-      caja.appendChild(el('span', null, r && r.status === 'failed' ? T.renderFail : sinQuedar ? f(T.renderNone, { n: u.max }) : T.renderHint));
+      caja.appendChild(el('span', null, !o ? T.renderHintFirst : r && r.status === 'failed' ? T.renderFail
+        : sinQuedar ? f(T.renderNone, { n: u.max }) : T.renderHint));
+      if (ver) { var fila = el('div'); fila.appendChild(ver); caja.appendChild(fila); }
     }
     ui.render.appendChild(caja);
   }
+
+  /** «Ver render» (o «Reintentar» si falló) de la propuesta activa; nada si ya está, va en camino o no quedan. */
+  function botonVerRender(o) {
+    var r = o.render, u = estado.renders || {};
+    if (r && (r.status === 'ready' || r.status === 'pending')) return null;
+    if ((u.max || 0) - (u.used || 0) <= 0) return null;
+    var b = boton('rbtn', r && r.status === 'failed' ? T.retry : T.seeRender, function () { pedirRender(o.letter); });
+    b.disabled = ocupado;
+    return b;
+  }
+
+  // ── precio y medidas ────────────────────────────────────────────────
+  /**
+   * Una píldora con el precio y las medidas de lo que está en pantalla, y un
+   * punto con el color del semáforo. Con propuesta: su total, sus medidas y
+   * cómo queda contra el presupuesto. Sin propuesta: el precio de lista y las
+   * medidas (las que escribió o las de la plantilla) del producto elegido.
+   * Sin nada que mostrar, no aparece.
+   */
+  function pintarPildora() {
+    var o = activa();
+    var partes = [], estadoClase = '', titulo = '';
+    if (o) {
+      partes.push(o.total != null ? dinero(o.total) : T.priceReview);
+      var m = medidasActuales(o);
+      if (m) partes.push(m);
+      var b = o.budget || {};
+      estadoClase = b.status || (o.total == null ? 'review' : '');
+      var corto = b.status === 'fits' ? f(T.pillFits, { m: dinero(b.remaining) })
+        : b.status === 'tight' ? T.pillTight
+        : b.status === 'over' ? f(T.pillOver, { m: dinero(b.excess) })
+        : b.status === 'review' ? T.pillReview : '';
+      if (corto) partes.push(corto);
+      titulo = textoEstado(o);
+    } else {
+      var p = productoElegido();
+      if (p) partes.push(precioLista(p));
+      var m2 = medidasActuales(null);
+      if (m2) partes.push(m2);
+    }
+    ui.pill.textContent = '';
+    ui.pill.hidden = !partes.length;
+    if (!partes.length) return;
+    ui.pill.title = titulo;
+    ui.pill.appendChild(el('i', estadoClase || null));
+    ui.pill.appendChild(el('span', null, partes.join(' · ')));
+  }
+
+  function medidasActuales(o) {
+    if (o) {
+      var dets = o.details || [];
+      for (var i = 0; i < dets.length; i++) if (dets[i].kind === 'size') return dets[i].value;
+      // Sin medidas (se vende por unidad o por área): la cantidad, con su nombre («Área: 12 m²», «Cantidad: 3»).
+      for (var j = 0; j < dets.length; j++) if (dets[j].kind === 'quantity') return dets[j].label + ': ' + dets[j].value;
+      return null;
+    }
+    var tipo = estado.projectType;
+    if (!tipo) return null;
+    var previas = local.medidas && local.medidas.type === tipo ? local.medidas : null;
+    if (previas && previas.ancho && previas.profundidad) return numero(previas.ancho) + ' × ' + numero(previas.profundidad) + ' m';
+    if (previas && previas.quantity) return T.qty + ': ' + numero(previas.quantity);
+    return medidasDeTipo(tipo);
+  }
+
+  /** «4 × 3 × 2.4 m»: ancho × profundidad × alto por defecto de la plantilla (como el servidor). */
+  function medidasDeTipo(codigo) {
+    if (tipos[codigo] === undefined) { cargarTipo(codigo); return null; }
+    var t = tipos[codigo];
+    if (!t) return null;
+    var partes = [], unidad = null;
+    ['ancho', 'profundidad', 'alto'].forEach(function (k) {
+      (t.params || []).forEach(function (pr) {
+        if (pr.code === k && pr.default != null) { partes.push(numero(pr.default)); unidad = unidad || pr.unit; }
+      });
+    });
+    return partes.length ? partes.join(' × ') + ' ' + (unidad || 'm') : null;
+  }
+
+  function cargarTipo(codigo) {
+    if (pidiendoTipo[codigo]) return;
+    pidiendoTipo[codigo] = true;
+    pedir('GET', '/types/' + encodeURIComponent(codigo)).then(function (res) {
+      pidiendoTipo[codigo] = false;
+      // Sin plantilla o con error queda en null: no se vuelve a pedir.
+      tipos[codigo] = res.ok ? res.data : null;
+      if (estado) pintarPildora();
+    });
+  }
+
+  function numero(v) { return String(Number(v)); }
 
   /** Clic en la imagen (o en ⤢) la abre completa en el visor, con zoom. */
   function ampliable(img, titulo) {
@@ -956,7 +1518,7 @@
   function pintarContacto() {
     ui.btns.textContent = '';
     if (!estado.contact || !estado.contact.whatsappUrl) return;
-    var a = el('a', 'primary', T.contact + ' →');
+    var a = el('a', 'primary', T.contact);
     a.href = estado.contact.whatsappUrl;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -985,6 +1547,8 @@
 
   function pintarTipos() {
     ui.types.textContent = '';
+    // Oculto, no se pinta ni se piden sus productos.
+    if (!conCatalogo()) return;
     var fijos = el('div', 'chips');
     (config.projectTypes || []).forEach(function (t) {
       var b = boton('chip' + (estado.projectType === t.code ? ' on' : ''), t.label, function () { elegirTipo(t.code); });
@@ -1157,26 +1721,7 @@
     ui.medir.appendChild(form);
   }
 
-  function pintarDetalles() {
-    ui.details.textContent = '';
-    var o = activa();
-    (o ? o.details : []).forEach(function (d) {
-      var fila = el('div', 'det' + (d.changed ? ' new' : ''));
-      fila.appendChild(el('b', null, d.label));
-      fila.appendChild(el('span', null, d.value));
-      fila.appendChild(el('span'));
-      ui.details.appendChild(fila);
-    });
-    (estado.notes || []).forEach(function (n) {
-      var fila = el('div', 'det');
-      fila.appendChild(el('b', null, n.key.replace(/_/g, ' ')));
-      fila.appendChild(el('span', null, n.value));
-      var x = boton('x', '×', function () { quitarNota(n.key); });
-      x.setAttribute('aria-label', T.remove + ' ' + n.key);
-      fila.appendChild(x);
-      ui.details.appendChild(fila);
-    });
-  }
+
 
   function pintarConversacion() {
     ui.log.textContent = '';
@@ -1218,7 +1763,17 @@
       ui.input.disabled = ocupado;
       ui.send.disabled = ocupado;
     }
-    ui.log.scrollTop = ui.log.scrollHeight;
+  }
+
+  /** El desvanecido de arriba solo cuando hay mensajes ocultos por encima. */
+  var alFinal = true;
+  function desvanecer() {
+    ui.log.classList.toggle('fade', ui.log.scrollTop > 4);
+    alFinal = ui.log.scrollHeight - ui.log.scrollTop - ui.log.clientHeight < 8;
+  }
+  function seguirAlFinal() {
+    if (alFinal) ui.log.scrollTop = ui.log.scrollHeight;
+    desvanecer();
   }
 
   /** Cambios de un toque, ya valorados: ajustan la propuesta (por dentro es una versión nueva). */
@@ -1229,6 +1784,15 @@
       if (!config.chat && estado.projectType && !productoElegido()) ui.alts.appendChild(boton('first', T.firstOption, function () { crearOpcion({}); }));
       return;
     }
+    // Se pasa del presupuesto: el cambio real que lo devuelve (o lo acerca), primero.
+    var s = o.suggestion;
+    if (o.budget && o.budget.status === 'over' && s && estado.budget != null) {
+      var sug = boton('chip sug', f(s.fits ? T.backChip : T.closerChip, { c: s.label, t: dinero(s.total) }), function () {
+        crearOpcion({ from: o.letter, choices: s.change });
+      });
+      sug.disabled = ocupado;
+      ui.alts.appendChild(sug);
+    }
     (o.alternatives || []).forEach(function (a) {
       var b = boton('chip', a.label, function () { crearOpcion({ from: o.letter, choices: a.change }); });
       b.title = dinero(a.total);
@@ -1237,78 +1801,11 @@
     });
   }
 
-  /** Una sola propuesta: la activa. Las versiones anteriores quedan en la sesión, no en pantalla. */
-  function pintarOpciones() {
-    ui.optionsTitle.textContent = estado.budget != null ? f(T.optionsFor, { m: dinero(estado.budget) }) : T.options;
-    ui.cards.textContent = '';
-    ui.tip.textContent = '';
-    ui.tip.className = '';
-    var o = activa();
-    if (!o) { ui.cards.appendChild(el('div', 'empty', T.optionsEmpty)); return; }
-    ui.cards.appendChild(tarjeta(o));
-    if (o.budget && o.budget.status === 'over' && o.suggestion && estado.budget != null) {
-      ui.tip.className = 'tip';
-      var s = o.suggestion;
-      ui.tip.appendChild(el('b', null, f(s.fits ? T.backTo : T.backToNo, { m: dinero(estado.budget) }) + ' '));
-      ui.tip.appendChild(document.createTextNode(f(T.suggestion, { c: s.label, t: dinero(s.total) })));
-      ui.tip.appendChild(el('br'));
-      ui.tip.appendChild(boton(null, T.tryIt, function () { crearOpcion({ from: o.letter, choices: s.change }); }));
-    }
-  }
 
-  function tarjeta(o) {
-    var c = el('div', 'card on');
-    c.setAttribute('aria-label', T.optionLabel + ': ' + o.title);
-    var top = el('div', 'top');
-    top.appendChild(el('h3', null, o.title));
-    top.appendChild(el('span', 'price', o.total != null ? dinero(o.total) : T.priceReview));
-    c.appendChild(top);
-    if (o.summary) c.appendChild(el('p', 'sum', o.summary));
-    var b = o.budget || {};
-    if (estado.budget != null && b.status) {
-      // La barra va hasta 125 % del presupuesto; la marca negra es el monto.
-      var tope = Number(estado.budget) * 1.25;
-      var barra = el('div', 'bar');
-      var relleno = el('i');
-      relleno.style.width = (o.total != null ? Math.min(Number(o.total) / tope, 1) * 100 : 0) + '%';
-      relleno.style.background = b.status === 'over' ? 'var(--bad)' : b.status === 'tight' ? '#d99a1e' : b.status === 'fits' ? 'var(--ok)' : 'var(--grey)';
-      barra.appendChild(relleno);
-      var marca = el('em');
-      marca.style.left = '80%';
-      barra.appendChild(marca);
-      c.appendChild(barra);
-    }
-    var pie = el('div', 'cfoot');
-    var txt = textoEstado(o);
-    pie.appendChild(txt ? el('span', 'pill ' + b.status, txt) : el('span'));
-    var rb = botonRender(o);
-    if (rb) pie.appendChild(rb);
-    c.appendChild(pie);
-    return c;
-  }
 
-  /** «Ver render» / «Preparando…» / «Render listo» / «Reintentar», según su estado y lo que quede del tope. */
-  function botonRender(o) {
-    if (!ui.render) return null;
-    var r = o.render, u = estado.renders || {};
-    var quedan = (u.max || 0) - (u.used || 0);
-    var texto, accion = null, hecho = false;
-    if (r && r.status === 'ready') { texto = T.renderReady; hecho = true; accion = function () { activar(o.letter); }; }
-    else if (r && r.status === 'pending') { texto = T.renderPending; hecho = true; }
-    else if (quedan <= 0) { texto = T.noRendersLeft; hecho = true; }
-    else { texto = r && r.status === 'failed' ? T.retry : T.seeRender; accion = function () { pedirRender(o.letter); }; }
-    var b = el('button', 'rbtn' + (hecho ? ' done' : ''), texto);
-    b.type = 'button';
-    b.disabled = ocupado || !accion;
-    b.addEventListener('click', function (e) {
-      e.stopPropagation();
-      if (ocupado || !accion) return;
-      // «Render listo» de la opción activa ya se ve: no hace falta activarla.
-      if (r && r.status === 'ready' && o.letter === (activa() || {}).letter) return;
-      accion();
-    });
-    return b;
-  }
+
+
+
 
   // ── acciones ────────────────────────────────────────────────────────────
   function ocupar(si) {
@@ -1344,19 +1841,9 @@
     pedir('POST', ruta('/update'), { projectType: code }).then(function (res) { aplicar(res, function (d) { estado = d; }); });
   }
 
-  function quitarNota(clave) {
-    var cambio = {};
-    cambio[clave] = '';
-    ocupar(true);
-    pedir('POST', ruta('/update'), { notes: cambio }).then(function (res) { aplicar(res, function (d) { estado = d; }); });
-  }
 
-  function activar(letra) {
-    ocupar(true);
-    pedir('POST', ruta('/options/' + encodeURIComponent(letra) + '/activate')).then(function (res) {
-      aplicar(res, function (d) { estado = d; });
-    });
-  }
+
+
 
   /** Una opción nueva sin pasar por el asistente (chips, sugerencia): se cuenta en el chat. */
   function crearOpcion(cuerpo) {
@@ -1412,8 +1899,48 @@
     });
   }
 
+  /**
+   * Arrastrar una imagen al planificador: mientras se arrastran archivos, el
+   * escenario se vuelve la zona donde soltarla; al soltar, se sube como la foto
+   * del diseño (la misma que el botón de imagen). Se cuentan las entradas y
+   * salidas porque cada hijo dispara las suyas.
+   */
+  function prepararArrastre() {
+    var dentro = 0;
+    function conArchivos(e) {
+      var tipos = e.dataTransfer && e.dataTransfer.types;
+      return !!tipos && Array.prototype.indexOf.call(tipos, 'Files') >= 0;
+    }
+    function sePuede() { return !!(local.mode && estado && !ocupado); }
+    function apagar() { dentro = 0; ui.center.classList.remove('arrastrando'); }
+    ui.body.addEventListener('dragenter', function (e) {
+      if (!conArchivos(e) || !sePuede()) return;
+      e.preventDefault();
+      dentro++;
+      ui.center.classList.add('arrastrando');
+    });
+    ui.body.addEventListener('dragover', function (e) {
+      if (!conArchivos(e) || !sePuede()) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+    ui.body.addEventListener('dragleave', function (e) {
+      if (!conArchivos(e)) return;
+      dentro = Math.max(0, dentro - 1);
+      if (!dentro) apagar();
+    });
+    ui.body.addEventListener('drop', function (e) {
+      if (!conArchivos(e)) return;
+      e.preventDefault();
+      apagar();
+      var archivo = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (archivo && sePuede()) subirFoto(archivo);
+    });
+  }
+
   function subirFoto(archivo) {
-    if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) { aviso = T.photoType; pintar(); return; }
+    // Cualquier imagen que el navegador abra: se convierte a JPG antes de subirla.
+    if (!/^image\//.test(archivo.type || '')) { aviso = T.photoType; pintar(); return; }
     ocupar(true);
     comprimir(archivo).then(function (data) {
       return pedir('POST', ruta('/photo'), { data: data, name: archivo.name });
@@ -1449,12 +1976,63 @@
     });
   }
 
+  /** «Empezar de nuevo»: sin preguntar si no hay nada que perder; si hay propuesta, conversación o foto, se confirma. */
   function reiniciar() {
-    if (!window.confirm(T.resetAsk)) return;
+    var hayAlgo = estado && ((estado.options || []).length || (local.messages || []).length || estado.photo);
+    if (!hayAlgo) { empezarDeNuevo(); return; }
+    confirmar(T.resetTitle, T.resetBody, T.reset, empezarDeNuevo);
+  }
+
+  /** Una confirmación dentro del planificador, con su estilo. Esc, Cancelar o tocar fuera la cierran. */
+  function confirmar(titulo, texto, si, alAceptar) {
+    cerrarDialogo(false);
+    var capa = el('div', 'dlg');
+    var tarjeta = el('div', 'dlg-card');
+    tarjeta.setAttribute('role', 'alertdialog');
+    tarjeta.setAttribute('aria-modal', 'true');
+    var ic = el('span', 'ic');
+    ic.innerHTML = ICONOS.reiniciar;
+    tarjeta.appendChild(ic);
+    var t = el('b', null, titulo);
+    t.id = 'pl-dlg-t';
+    tarjeta.setAttribute('aria-labelledby', t.id);
+    tarjeta.appendChild(t);
+    tarjeta.appendChild(el('p', null, texto));
+    var acciones = el('div', 'dlg-btns');
+    var no = boton('ghost', T.cancel, function () { cerrarDialogo(true); });
+    var ok = boton('primary', si, function () { cerrarDialogo(false); alAceptar(); });
+    acciones.appendChild(no);
+    acciones.appendChild(ok);
+    tarjeta.appendChild(acciones);
+    capa.appendChild(tarjeta);
+    capa.addEventListener('click', function (e) { if (e.target === capa) cerrarDialogo(true); });
+    capa.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); cerrarDialogo(true); }
+    });
+    ui.pl.appendChild(capa);
+    ui.dialogo = capa;
+    no.focus();
+  }
+
+  function cerrarDialogo(devolverFoco) {
+    if (!ui.dialogo) return;
+    ui.dialogo.remove();
+    ui.dialogo = null;
+    if (devolverFoco && ui.reset) ui.reset.focus();
+  }
+
+  function empezarDeNuevo() {
     local = { session: null, messages: [], replies: [] };
-    guardar();
     aviso = null;
-    sesionNueva();
+    estado = null;
+    if (consulta) { clearTimeout(consulta); consulta = null; }
+    consultaHasta = 0;
+    ui.log.textContent = '';
+    // Con una sola forma de planificar no hay nada que elegir: diseño nuevo directo.
+    if (modos().length < 2) local.mode = 'catalog';
+    guardar();
+    mostrar();
+    if (local.mode) sesionNueva();
   }
 
   // ── sesión ──────────────────────────────────────────────────────────────
@@ -1485,7 +2063,8 @@
         estado = res.data;
         pintar();
       } else if (res.status === 404) {
-        local = { session: null, messages: [], replies: [] };
+        // El diseño venció: uno nuevo, con la misma forma de planificar que había elegido.
+        local = { session: null, messages: [], replies: [], mode: local.mode };
         sesionNueva();
       } else {
         aviso = motivo(res);
@@ -1503,7 +2082,39 @@
       }
       config = res.data;
       montar();
-      cargarSesion();
+      // Con una sola forma de planificar no hay nada que elegir.
+      if (!local.mode && modos().length < 2) {
+        local.mode = 'catalog';
+        guardar();
+      }
+      if (local.mode || !local.session) {
+        mostrar();
+        if (local.mode) cargarSesion();
+        return;
+      }
+      // Un diseño de antes de elegir cómo planificar: si ya tiene algo (propuesta o
+      // conversación) sigue como se veía, con catálogo; vacío, se elige cómo planificar.
+      pedir('GET', ruta()).then(function (r2) {
+        if (!r2.ok && r2.status !== 404) {
+          // Sin poder saberlo (red, servidor), no se descarta: sigue con catálogo.
+          local.mode = 'catalog';
+          guardar();
+          mostrar();
+          aviso = motivo(r2);
+          pintarError();
+          return;
+        }
+        var conAlgo = r2.ok && ((r2.data.options || []).length > 0 || (local.messages || []).length > 0);
+        if (conAlgo) {
+          estado = r2.data;
+          local.mode = 'catalog';
+        } else {
+          local = { session: null, messages: [], replies: [] };
+        }
+        guardar();
+        mostrar();
+        if (conAlgo) pintar();
+      });
     });
   }
 

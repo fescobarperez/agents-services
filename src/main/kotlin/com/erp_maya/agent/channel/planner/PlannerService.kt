@@ -418,16 +418,20 @@ open class PlannerService(
      * El enlace de WhatsApp con el diseño ya escrito: la opcion en pantalla, las
      * demas, sus notas y su ultimo render. Va en cada estado para que el widget
      * lo use como un enlace normal (un window.open tras una llamada lo bloquean
-     * los navegadores). Null sin WhatsApp configurado o sin opciones.
+     * los navegadores). Null sin WhatsApp configurado o mientras no haya elegido
+     * producto: en cuanto lo elige (aunque falten medidas y no haya propuesta)
+     * ya puede pasar con un asesor; seguir en el planificador o no es suyo.
      */
     private fun contacto(w: PlannerWidget, s: PlannerSessionRow, opciones: List<PlannerOptionRow>): PlannerContactView? {
         val numero = w.contactWhatsapp ?: return null
-        if (opciones.isEmpty()) return null
-        val elegida = opciones.firstOrNull { it.letter == s.activeLetter } ?: opciones.last()
+        if (opciones.isEmpty() && s.projectType == null) return null
+        val elegida = opciones.firstOrNull { it.letter == s.activeLetter } ?: opciones.lastOrNull()
+        // El nombre del tipo o producto (el catálogo del planificador se guarda unos minutos: no es una llamada por estado).
+        val proyecto = (elegida?.projectType ?: s.projectType)?.let { c -> runCatching { tipoProyecto(w, c).label }.getOrNull() }
         val render = PlannerContacto.ultimoRender(opciones)
         val base = publicUrl.trim().trimEnd('/').takeIf { it.isNotEmpty() }
         val enlaceRender = render?.renderMediaId?.let { id -> base?.let { "$it/v1/planner${ruta(w.publicKey, id)}" } }
-        val texto = PlannerContacto.mensaje(w, s, opciones, elegida, enlaceRender, render?.letter?.takeIf { enlaceRender != null }, WebCarts.moneda(w.locale))
+        val texto = PlannerContacto.mensaje(w, s, opciones, elegida, enlaceRender, render?.letter?.takeIf { enlaceRender != null }, WebCarts.moneda(w.locale), proyecto)
         return PlannerContactView(PlannerContacto.enlace(numero, texto))
     }
 

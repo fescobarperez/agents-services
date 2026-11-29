@@ -414,6 +414,14 @@ class ToolCatalog {
             parameters = listOf(ToolParameter("tipo", "string", true, "Code del tipo de proyecto (p. ej. pergola)")),
         ),
         ToolDefinition(
+            name = "planificador.producto",
+            mode = ToolMode.READ,
+            description = "Marca el producto (o tipo de proyecto) que el visitante eligió, aunque todavía falten medidas u otro dato " +
+                "para armar la propuesta. Desde ese momento puede pasar con un asesor si quiere. Si ya puedes armar la propuesta, " +
+                "usa planificador.opcion directamente.",
+            parameters = listOf(ToolParameter("tipo", "string", true, "Code del tipo de proyecto o del producto (p. ej. p7)")),
+        ),
+        ToolDefinition(
             name = "planificador.productos",
             mode = ToolMode.READ,
             description = "Sin categoria: las categorias del planificador. Con categoria: sus productos (tipo, nombre, precio " +

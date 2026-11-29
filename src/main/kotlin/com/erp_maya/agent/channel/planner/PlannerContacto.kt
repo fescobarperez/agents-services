@@ -19,6 +19,8 @@ object PlannerContacto {
 
     data class Textos(
         val saludo: String,
+        /** Ya eligió el producto pero aún no arma una propuesta. */
+        val saludoInteres: String,
         val presupuesto: String,
         val proyecto: String,
         val opcion: String,
@@ -33,6 +35,7 @@ object PlannerContacto {
 
     val ES = Textos(
         saludo = "Hola, armé este proyecto en el planificador de su página y quiero hablar con un asesor.",
+        saludoInteres = "Hola, me interesa este proyecto del planificador de su página y quiero hablar con un asesor.",
         presupuesto = "Presupuesto", proyecto = "Proyecto", opcion = "Opción elegida", detalles = "Detalles",
         notas = "Notas", otras = "Otras opciones que vi", render = "Render", porConfirmar = "precio por confirmar",
         aviso = "Los precios son estimados del planificador.", referencia = "Ref.",
@@ -40,6 +43,7 @@ object PlannerContacto {
 
     val EN = Textos(
         saludo = "Hi, I put together this project in the planner on your website and I'd like to talk to an advisor.",
+        saludoInteres = "Hi, I'm interested in this project from the planner on your website and I'd like to talk to an advisor.",
         presupuesto = "Budget", proyecto = "Project", opcion = "Chosen option", detalles = "Details",
         notas = "Notes", otras = "Other options I looked at", render = "Render", porConfirmar = "price to be confirmed",
         aviso = "Prices are estimates from the planner.", referencia = "Ref.",
@@ -48,9 +52,11 @@ object PlannerContacto {
     fun textos(lang: String) = if (lang == "en") EN else ES
 
     /**
-     * El mensaje. `elegida` es la opcion que tiene en pantalla; `renderUrl`, el
-     * enlace absoluto a su ultimo render (null si no tiene o si el servicio no
-     * conoce su direccion publica).
+     * El mensaje. `elegida` es la opcion que tiene en pantalla (null si aun no
+     * arma una: ya eligio el producto y quiere hablar con un asesor); `renderUrl`,
+     * el enlace absoluto a su ultimo render (null si no tiene o si el servicio no
+     * conoce su direccion publica); `proyecto`, el nombre del tipo o producto
+     * (sin el, solo se nombra un tipo fijo de la consola).
      */
     fun mensaje(
         w: PlannerWidget,
@@ -60,12 +66,14 @@ object PlannerContacto {
         renderUrl: String?,
         renderLetra: String?,
         currency: String,
+        proyecto: String? = null,
     ): String {
         val t = textos(w.lang)
         val m = { v: BigDecimal -> PlannerPrompt.dinero(v, currency) }
-        val lineas = mutableListOf(t.saludo, "")
+        val lineas = mutableListOf(if (elegida == null) t.saludoInteres else t.saludo, "")
         s.budget?.let { lineas += "${t.presupuesto}: ${m(it)}" }
-        w.projectTypes.firstOrNull { it.code == (elegida?.projectType ?: s.projectType) }?.let { lineas += "${t.proyecto}: ${it.label}" }
+        (proyecto ?: w.projectTypes.firstOrNull { it.code == (elegida?.projectType ?: s.projectType) }?.label)
+            ?.let { lineas += "${t.proyecto}: $it" }
         elegida?.let { o ->
             lineas += "${t.opcion}: ${o.letter} · ${o.title} — ${o.total?.let(m) ?: t.porConfirmar}${estado(o, s.budget, w, currency)}"
             o.details.takeIf { it.isNotEmpty() }?.let { d -> lineas += "${t.detalles}: ${d.joinToString("; ") { "${it.label}: ${it.value}" }}" }

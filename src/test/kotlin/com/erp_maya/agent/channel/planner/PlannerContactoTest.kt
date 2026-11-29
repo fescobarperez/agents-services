@@ -49,6 +49,20 @@ class PlannerContactoTest {
     }
 
     @Test
+    fun `con el producto elegido y sin propuesta ya puede pasar con un asesor`() {
+        // Un producto del catálogo (p7): no es un tipo fijo, su nombre llega aparte.
+        val solo = sesion.copy(projectType = "p7", activeLetter = null)
+        val t = PlannerContacto.mensaje(widget(), solo, emptyList(), null, null, null, "GTQ", "Cocina de Finca")
+        assertTrue(t.startsWith("Hola, me interesa este proyecto del planificador"), t)
+        assertTrue(t.contains("Proyecto: Cocina de Finca"), t)
+        assertTrue(t.contains("Presupuesto: Q 20,000"), t)
+        assertTrue(t.contains("Notas: uso: Patio trasero"), t)
+        assertFalse(t.contains("Opción elegida"), t)
+        assertFalse(t.contains("Otras opciones"), t)
+        assertTrue(t.contains("Ref. ABCDEFGH"), t)
+    }
+
+    @Test
     fun `sin render ni presupuesto no inventa nada`() {
         val sin = sesion.copy(budget = null, notes = emptyMap())
         val t = PlannerContacto.mensaje(widget(), sin, listOf(opcion("A", null)), opcion("A", null), null, null, "GTQ")
