@@ -1,6 +1,7 @@
 package com.erp_maya.agent.tools.domain
 
 import com.erp_maya.agent.context.domain.ToolMode
+import io.micronaut.core.annotation.Nullable
 import io.micronaut.serde.annotation.Serdeable
 import java.math.BigDecimal
 
@@ -17,6 +18,29 @@ data class ToolDefinition(
     val mode: ToolMode,
     val description: String,
     val parameters: List<ToolParameter> = emptyList(),
+    /** Solo en las de escritura: como se previsualiza y que monto la mide (ver [WriteSpec]). */
+    @Nullable val write: WriteSpec? = null,
+)
+
+/**
+ * Como se protege una herramienta de escritura en la compuerta (`WriteGate`).
+ *
+ * Cada escritura declara su previsualizacion y el monto que la mide. Asi la
+ * misma compuerta sirve para cualquier escritura sin casos especiales: hubo
+ * una previsualizacion en un turno anterior con los mismos argumentos, el
+ * usuario confirmo (o el permiso se autoaprueba) y el monto cabe en el tope
+ * que se configuro en la consola.
+ */
+@Serdeable
+data class WriteSpec(
+    /** La herramienta de lectura que la previsualiza; su resultado trae el monto en `amountKey`. */
+    val previewTool: String,
+    /** Donde viene el monto: en el resultado del preview y, si `amountInCall`, tambien en la llamada. */
+    val amountKey: String,
+    /** La llamada repite el monto que se mostro (cotizaciones: `total`) y debe coincidir. */
+    val amountInCall: Boolean = false,
+    /** Ademas del tope del permiso aplica el tope de cotizacion de la empresa. */
+    val companyLimit: Boolean = false,
 )
 
 @Serdeable
@@ -55,7 +79,15 @@ data class ToolCall(
 }
 
 sealed interface ToolResult {
-    data class Ok(val name: String, val data: Any?) : ToolResult
+    /**
+     * @param vistaPrevia la escritura que equivale a lo que este resultado le
+     * mostro al usuario, si es una previsualizacion. Hace falta cuando lo que se
+     * escribe vive en el estado de la conversacion (un borrador) y no en los
+     * argumentos de la llamada: la compuerta compara contra esta llamada. Sin
+     * ella vale la regla de siempre (`WriteSpec.previewTool` con los mismos
+     * argumentos).
+     */
+    data class Ok(val name: String, val data: Any?, val vistaPrevia: ToolCall? = null) : ToolResult
     data class Failed(val name: String, val message: String) : ToolResult
     /** No se ejecuto y hay que pasarle la conversacion a una persona. */
     data class Escalate(val name: String, val reason: String, val message: String) : ToolResult

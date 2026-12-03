@@ -28,6 +28,10 @@ caches:
   execution-context:
     expire-after-write: 5m
     maximum-size: 500
+  # El agente del personal de cada canal (o que no tiene): igual que el anterior.
+  execution-context-personal:
+    expire-after-write: 5m
+    maximum-size: 500
 
 # Clientes autorizados a llamar /v1/agent/turn. La clave SIEMPRE por variable
 # de entorno: un cliente sin api-key queda deshabilitado, nunca comodin.

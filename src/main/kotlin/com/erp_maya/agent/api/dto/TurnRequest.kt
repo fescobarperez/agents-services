@@ -73,7 +73,7 @@ data class TurnInput(
 
 @Serdeable
 data class InputImage(
-    /** De donde se baja: `whatsapp` (media id de Meta) o `web` (id de web_media). */
+    /** De donde se baja: `whatsapp` (media id de Meta), `web` (id de web_media) o `erp` (id de agent_attachments). */
     val source: String,
     val ref: String,
     @JsonProperty("mime_type") @Nullable val mimeType: String? = null,
@@ -83,6 +83,8 @@ data class InputImage(
     companion object {
         const val SOURCE_WHATSAPP = "whatsapp"
         const val SOURCE_WEB = "web"
+        /** Adjunto del chat del ERP (agent_attachments), solo canal interno. */
+        const val SOURCE_ERP = "erp"
     }
 }
 

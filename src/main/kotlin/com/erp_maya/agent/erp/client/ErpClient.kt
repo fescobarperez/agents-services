@@ -1,6 +1,20 @@
 package com.erp_maya.agent.erp.client
 
 import com.erp_maya.agent.erp.domain.AiLimit
+import com.erp_maya.agent.erp.domain.ErpBatchItem
+import com.erp_maya.agent.erp.domain.ErpBatchPreview
+import com.erp_maya.agent.erp.domain.ErpLotBalance
+import com.erp_maya.agent.erp.domain.ErpPurchasePreview
+import com.erp_maya.agent.erp.domain.ErpPurchaseRegistered
+import com.erp_maya.agent.erp.domain.ErpPurchaseRequest
+import com.erp_maya.agent.erp.domain.ErpSupplier
+import com.erp_maya.agent.erp.domain.ErpSuppliesList
+import com.erp_maya.agent.erp.domain.ErpLotInfo
+import com.erp_maya.agent.erp.domain.ErpLotMovement
+import com.erp_maya.agent.erp.domain.ErpLotPatient
+import com.erp_maya.agent.erp.domain.ErpReorderRow
+import com.erp_maya.agent.erp.domain.ErpStockAlert
+import com.erp_maya.agent.erp.domain.ErpStockLine
 import com.erp_maya.agent.erp.domain.CatalogCategory
 import com.erp_maya.agent.erp.domain.CatalogProduct
 import com.erp_maya.agent.erp.domain.ProductImageData
@@ -264,4 +278,65 @@ interface ErpClient {
 
     fun saludPatientFromClient(tenantId: Long, conversationId: Long, clientId: Long, alta: SaludPatientFromClient): SaludPatientDetail =
         throw ErpException("saludPatientFromClient no implementado")
+
+    // ── Inventario e insumos (herramientas insumos.*) ───────────────────
+    // Solo lectura. El ERP decide que es disponible, los dias de aviso y
+    // cuanto reponer; los pacientes de un lote piden clinical_record al token.
+
+    /** Existencias de un producto por sucursal, ubicacion y lote. */
+    fun stockLines(tenantId: Long, conversationId: Long, productId: Long): List<ErpStockLine> =
+        throw ErpException("stockLines no implementado")
+
+    /** Lotes con existencia que vencen en `days` dias o menos (incluye los vencidos). */
+    fun lotsExpiring(tenantId: Long, conversationId: Long, days: Int, query: String?): List<ErpLotBalance> =
+        throw ErpException("lotsExpiring no implementado")
+
+    /** El centro de alertas de inventario, con los dias que configuro la empresa o el producto. */
+    fun stockAlerts(tenantId: Long, conversationId: Long): List<ErpStockAlert> =
+        throw ErpException("stockAlerts no implementado")
+
+    /** Lotes por codigo, tengan o no existencia. */
+    fun findLots(tenantId: Long, conversationId: Long, code: String, productId: Long?): List<ErpLotInfo> =
+        throw ErpException("findLots no implementado")
+
+    fun lotMovements(tenantId: Long, conversationId: Long, lotId: Long): List<ErpLotMovement> =
+        throw ErpException("lotMovements no implementado")
+
+    /** A quien se le aplico un lote. Lanza [ErpForbiddenException] si el token no tiene clinical_record. */
+    fun lotPatients(tenantId: Long, conversationId: Long, lotId: Long): List<ErpLotPatient> =
+        throw ErpException("lotPatients no implementado")
+
+    /** Como quedaria la lista de insumos de la cita con estos insumos, sin guardar nada. */
+    fun suppliesPreview(tenantId: Long, conversationId: Long, appointmentId: Long, items: List<ErpBatchItem>): ErpBatchPreview =
+        throw ErpException("suppliesPreview no implementado")
+
+    /** Agrega los insumos a la lista de la cita (todos o ninguno); no la cierra. */
+    fun suppliesAdd(tenantId: Long, conversationId: Long, appointmentId: Long, items: List<ErpBatchItem>): ErpSuppliesList =
+        throw ErpException("suppliesAdd no implementado")
+
+    /** Que reponer y a que ritmo se usa (consumo de los ultimos `days` dias). */
+    fun reorderSuggestions(tenantId: Long, conversationId: Long, days: Int?): List<ErpReorderRow> =
+        throw ErpException("reorderSuggestions no implementado")
+
+    // ── Compras desde la foto de la factura ────────────────────────────────
+
+    /** Los bytes de una imagen que el usuario adjunto en el chat del asistente; null si no existe o vencio. */
+    fun attachment(tenantId: Long, conversationId: Long, attachmentId: Long): ByteArray? =
+        throw ErpException("attachment no implementado")
+
+    /** Proveedores cuyo nombre contiene el texto. */
+    fun searchSuppliers(tenantId: Long, conversationId: Long, query: String, limit: Int = 5): List<ErpSupplier> =
+        throw ErpException("searchSuppliers no implementado")
+
+    /** Los productos que surte un proveedor (los que ya se le compraron). */
+    fun productsBySupplier(tenantId: Long, conversationId: Long, supplierId: Long): List<ProductSummary> =
+        throw ErpException("productsBySupplier no implementado")
+
+    /** Como quedaria el registro de la factura, sin guardar nada. */
+    fun purchasePreview(tenantId: Long, conversationId: Long, request: ErpPurchaseRequest): ErpPurchasePreview =
+        throw ErpException("purchasePreview no implementado")
+
+    /** Registra la factura: proveedor y productos nuevos, ingreso a bodega y cuenta por pagar. */
+    fun purchaseRegister(tenantId: Long, conversationId: Long, request: ErpPurchaseRequest): ErpPurchaseRegistered =
+        throw ErpException("purchaseRegister no implementado")
 }

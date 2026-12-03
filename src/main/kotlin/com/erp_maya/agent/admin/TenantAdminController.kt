@@ -71,6 +71,18 @@ open class TenantAdminController(
         return HttpResponse.created(service.connectWhatsApp(tenantId, body))
     }
 
+    /** El agente que atiende al personal por este WhatsApp: `{ tenantAgentId }` (nulo lo quita). */
+    @Put("/whatsapp-channels/{channelId}/staff-agent", consumes = [MediaType.APPLICATION_JSON])
+    open fun staffAgent(
+        @Header(API_KEY) apiKey: String?,
+        @PathVariable tenantId: Long,
+        @PathVariable channelId: Long,
+        @Body body: Map<String, Any?>,
+    ): TenantAiView {
+        guard.autorizar(apiKey)
+        return service.setStaffAgent(tenantId, channelId, body)
+    }
+
     @Post("/whatsapp-channels/{channelId}/disconnect")
     open fun disconnectWhatsApp(@Header(API_KEY) apiKey: String?, @PathVariable tenantId: Long, @PathVariable channelId: Long): TenantAiView {
         guard.autorizar(apiKey)

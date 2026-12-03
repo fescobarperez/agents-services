@@ -1,5 +1,6 @@
 package com.erp_maya.agent.prompt.domain
 
+import com.erp_maya.agent.compra.CompraBorrador
 import com.erp_maya.agent.tools.domain.PendingWrite
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.serde.annotation.Serdeable
@@ -45,7 +46,27 @@ data class SessionState(
      * su lectura en texto: el render se hace sobre una de ellas. Nunca los bytes.
      */
     val fotos: List<FotoCliente> = emptyList(),
+    /**
+     * Imagenes que el usuario adjunto en el chat del ERP, por referencia (id
+     * en el ERP). El modelo no las ve: una herramienta las lee si aplica.
+     */
+    val adjuntos: List<AdjuntoChat> = emptyList(),
+    /** La compra que se esta revisando, leida de una factura (`compras.*`). */
+    @Nullable val compra: CompraBorrador? = null,
 )
+
+@Serdeable
+data class AdjuntoChat(
+    /** Id del adjunto en el ERP (agent_attachments). */
+    val ref: String,
+    @Nullable val mimeType: String? = null,
+    val recibidaMs: Long = 0,
+) {
+    companion object {
+        /** Cuantos se recuerdan: los mas nuevos. */
+        const val MAXIMO = 6
+    }
+}
 
 @Serdeable
 data class FotoCliente(

@@ -8,6 +8,7 @@ import io.micronaut.cache.annotation.CacheConfig
 import io.micronaut.cache.annotation.Cacheable
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
+import java.util.Optional
 
 /**
  * Resuelve, una vez por turno, que agente atiende el mensaje.
@@ -31,9 +32,13 @@ open class ExecutionContextResolver(private val repository: ExecutionContextRepo
      *                   del ERP la saca del JWT—; nulo en WhatsApp, donde se
      *                   deduce de la asignacion del canal
      */
-    @Cacheable(parameters = ["accountRef", "tenantId"])
-    open fun resolve(accountRef: String, tenantId: Long?): ExecutionContext {
-        val candidatos = repository.resolve(accountRef, tenantId)
+    @Cacheable(parameters = ["accountRef", "tenantId", "audiencia"])
+    open fun resolve(
+        accountRef: String,
+        tenantId: Long?,
+        audiencia: String = ExecutionContextRepository.AUDIENCIA_CLIENTE,
+    ): ExecutionContext {
+        val candidatos = repository.resolve(accountRef, tenantId, audiencia)
 
         if (candidatos.isEmpty()) {
             // No se distingue "canal inexistente" de "sin agente vigente" hacia
@@ -70,6 +75,18 @@ open class ExecutionContextResolver(private val repository: ExecutionContextRepo
             contexto.model.modelName, contexto.tools.size,
         )
         return contexto
+    }
+
+    /**
+     * El agente del personal del canal, si la empresa le asigno uno en la
+     * consola; vacio si no (entonces el personal se atiende como cliente).
+     * Se cachea aparte, tambien el «no hay», para no consultar en cada mensaje.
+     */
+    @Cacheable(cacheNames = ["execution-context-personal"], parameters = ["accountRef", "tenantId"])
+    open fun resolvePersonal(accountRef: String, tenantId: Long): Optional<ExecutionContext> = try {
+        Optional.of(resolve(accountRef, tenantId, ExecutionContextRepository.AUDIENCIA_PERSONAL))
+    } catch (e: AgentUnavailableException) {
+        if (e.reason == AgentUnavailableException.Reason.NO_ACTIVE_AGENT) Optional.empty() else throw e
     }
 
     private companion object {

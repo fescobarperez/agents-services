@@ -77,6 +77,22 @@ class ToolGrantTest {
         assertNull(fuera.toolFor("nomina.read"))
     }
 
+    @Test
+    fun `gana el permiso mas especifico, sin importar el orden`() {
+        // La base los entrega en orden alfabetico: «insumos.*» llega antes que «insumos.consumo».
+        val ctx = contexto(quoteLimit = null, toolMax = null).copy(
+            tools = listOf(
+                ToolGrant("insumos.*", ToolMode.READ, true, null),
+                ToolGrant("insumos.consumo", ToolMode.WRITE, false, BigDecimal("300")),
+                ToolGrant("insumos.consumo.*", ToolMode.READ, true, null),
+            ),
+        )
+        assertEquals("insumos.consumo", ctx.toolFor("insumos.consumo")?.pattern)
+        assertEquals(BigDecimal("300"), ctx.toolFor("insumos.consumo")?.maxAmount)
+        assertEquals("insumos.*", ctx.toolFor("insumos.stock")?.pattern)
+        assertEquals("insumos.consumo.*", ctx.toolFor("insumos.consumo.extra")?.pattern, "el comodin mas largo")
+    }
+
     private fun contexto(quoteLimit: String?, toolMax: String?) = ExecutionContext(
         tenantId = 1,
         channel = ChannelRef(1, "whatsapp", "wa:x", Capabilities()),

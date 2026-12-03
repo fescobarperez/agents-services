@@ -36,11 +36,16 @@ data class ExecutionContext(
      * Permiso vigente para una herramienta, o null si el agente no la tiene.
      * El tipo pone el techo (y el modo, auto-aprobacion y tope); el agente de
      * la empresa solo puede quitar herramientas, nunca agregar.
+     *
+     * Si varios permisos la cubren gana el mas especifico: el nombre exacto y
+     * despues el comodin mas largo. Asi `insumos.consumo` (escritura, con su
+     * tope) manda sobre `insumos.*` (lectura).
      */
     fun toolFor(name: String): ToolGrant? {
         val permitidas = tenantAgent?.allowedTools
         if (permitidas != null && permitidas.none { cubre(it, name) }) return null
-        return tools.firstOrNull { it.matches(name) }
+        return tools.filter { it.matches(name) }
+            .maxByOrNull { if (it.pattern.endsWith(".*")) it.pattern.length else Int.MAX_VALUE }
     }
 
     private fun cubre(patron: String, nombre: String): Boolean =

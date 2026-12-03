@@ -93,6 +93,29 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `volver a previsualizar lo mismo al confirmar no anula lo que el cliente ya vio`() {
+        val remitente = unico()
+        modelo.programar(pideHerramienta("cotizaciones.preview", lineas()), texto("Q1,800.00. ¿Confirmo?"))
+        service.handle(peticion(remitente, unico(), "cotizame 20 sacos"), caller)
+
+        // Turno 2: al oir el «si» el modelo vuelve a previsualizar y luego emite.
+        modelo.programar(
+            ModelCompletion(
+                text = null,
+                usage = ModelUsage(10, 0, 5),
+                toolCalls = listOf(
+                    ToolInvocation("1", "cotizaciones.preview", lineas()),
+                    ToolInvocation("2", "cotizaciones.issue", lineas() + ("total" to 1800.00)),
+                ),
+            ),
+            texto("Listo."),
+        )
+        service.handle(peticion(remitente, unico(), "confirmo"), caller)
+        assertEquals(1, erp.emisiones.size, "lo mismo que ya vio en el turno anterior se puede emitir")
+        assertEquals(null, estadoDe(remitente).pendingWrite, "la emision consume su previsualizacion")
+    }
+
+    @Test
     fun `emitir sin preview previo NO llega al ERP`() {
         modelo.programar(
             pideHerramienta("cotizaciones.issue", lineas() + ("total" to 1800.00)),

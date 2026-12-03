@@ -1,5 +1,6 @@
 package com.erp_maya.agent.prompt.service
 
+import com.erp_maya.agent.compra.CompraRules
 import com.erp_maya.agent.channel.planner.PlannerTools
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.conversation.domain.Direction
@@ -75,6 +76,10 @@ class PromptBuilder {
         // el modelo no deduce del historial si hay una abierta ni que falta.
         // El planificador no arma cotizaciones: ahi no va.
         if (!planificador(contexto)) partes += PromptMessage(Role.SYSTEM, cotizacionEnCurso(estado, playbook))
+
+        // La compra que se esta revisando (leida de una factura), con sus
+        // renglones numerados: el modelo la corrige sin volver a leer la imagen.
+        estado.compra?.let { partes += PromptMessage(Role.SYSTEM, CompraRules.bloquePrompt(it)) }
 
         // 4b. Lo que el canal tiene en pantalla ahora (p. ej. las opciones del
         //     planificador, que el visitante tambien cambia con botones).

@@ -23,11 +23,22 @@ class ImagenNoSoportadaException(mensaje: String) : RuntimeException(mensaje)
 @Singleton
 open class ImagenService {
 
-    open fun preparar(bytes: ByteArray): ImagenParaModelo {
+    open fun preparar(bytes: ByteArray): ImagenParaModelo = preparar(bytes, LADO_MAXIMO)
+
+    /**
+     * Un documento (una factura): mas resolucion que una foto, porque hay que
+     * leer letra chica y numeros, no solo ver que muestra.
+     */
+    open fun prepararDocumento(bytes: ByteArray): ImagenParaModelo = preparar(bytes, LADO_DOCUMENTO)
+
+    /** Una imagen ya dibujada (la pagina de un PDF) como JPEG para el modelo. */
+    open fun desdeImagen(imagen: BufferedImage): ImagenParaModelo = ImagenParaModelo(jpeg(imagen), "image/jpeg")
+
+    private fun preparar(bytes: ByteArray, ladoMaximo: Int): ImagenParaModelo {
         if (bytes.size > MAX_BYTES) throw ImagenNoSoportadaException("La foto pesa mas de ${MAX_BYTES / 1_048_576} MB")
         return when (formato(bytes)) {
-            Formato.JPEG -> reducir(bytes, "image/jpeg")
-            Formato.PNG -> reducir(bytes, "image/png")
+            Formato.JPEG -> reducir(bytes, "image/jpeg", ladoMaximo)
+            Formato.PNG -> reducir(bytes, "image/png", ladoMaximo)
             // ImageIO no lee WebP sin librerias extra: se manda tal cual (el
             // limite de tamaño ya se reviso); los proveedores lo aceptan.
             Formato.WEBP -> ImagenParaModelo(bytes, "image/webp")
@@ -35,14 +46,14 @@ open class ImagenService {
         }
     }
 
-    private fun reducir(bytes: ByteArray, mimeOriginal: String): ImagenParaModelo {
+    private fun reducir(bytes: ByteArray, mimeOriginal: String, ladoMaximo: Int): ImagenParaModelo {
         val original = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull()
             ?: throw ImagenNoSoportadaException("No se pudo abrir la imagen")
         val lado = maxOf(original.width, original.height)
         // Ya chica y liviana: se manda como llego.
-        if (lado <= LADO_MAXIMO && bytes.size <= BYTES_SIN_RECOMPRIMIR) return ImagenParaModelo(bytes, mimeOriginal)
+        if (lado <= ladoMaximo && bytes.size <= BYTES_SIN_RECOMPRIMIR) return ImagenParaModelo(bytes, mimeOriginal)
 
-        val escala = minOf(1.0, LADO_MAXIMO.toDouble() / lado)
+        val escala = minOf(1.0, ladoMaximo.toDouble() / lado)
         val ancho = maxOf(1, (original.width * escala).toInt())
         val alto = maxOf(1, (original.height * escala).toInt())
         // A RGB con fondo blanco: un PNG con transparencia a JPEG quedaria negro.
@@ -83,6 +94,9 @@ open class ImagenService {
 
         /** Lado mayor con que llega al modelo: suficiente para leerla, barato en tokens. */
         const val LADO_MAXIMO = 1024
+
+        /** Lado mayor de un documento: lo justo para leer una factura impresa. */
+        const val LADO_DOCUMENTO = 2000
 
         private const val BYTES_SIN_RECOMPRIMIR = 1_000_000
         private const val CALIDAD_JPEG = 0.85f

@@ -3,6 +3,8 @@ package com.erp_maya.agent.api.service
 import com.erp_maya.agent.cita.CitaService
 import com.erp_maya.agent.channel.planner.PlannerTools
 import com.erp_maya.agent.api.dto.AgentEvent
+import com.erp_maya.agent.compra.CompraBorrador
+import com.erp_maya.agent.compra.CompraTools
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.erp.domain.ErpException
 import com.erp_maya.agent.prompt.domain.QuoteDraft
@@ -51,6 +53,8 @@ data class LoopOutcome(
     val borrador: QuoteDraft? = null,
     /** Archivos para el cliente (PDF de la cotizacion), en orden. */
     val documents: List<AgentEvent.Document> = emptyList(),
+    /** Compra en revision tras este turno (leida de una factura); se persiste en el estado. */
+    val compra: CompraBorrador? = null,
 )
 
 /**
@@ -75,6 +79,7 @@ open class AgentLoop(
     private val adjuntos: AdjuntoDiseno,
     private val citas: CitaService,
     private val planificador: PlannerTools,
+    private val compras: CompraTools,
 ) {
 
     open fun run(
@@ -90,6 +95,8 @@ open class AgentLoop(
         playbook: Playbook = Playbook(),
         /** El mensaje aprueba algo que vio ("me gusta", "asi esta bien"); mas amplio que `confirmado`. */
         aprobacion: Boolean = confirmado,
+        /** El turno en curso: la lectura de una factura se audita con el. */
+        turnId: Long? = null,
     ): LoopOutcome {
         val esquemas = catalogo.schemasFor(contexto)
         val mensajes = prompt.messages.toMutableList()
@@ -102,6 +109,7 @@ open class AgentLoop(
         var uso = ModelUsage()
         var pendiente = estado.pendingWrite
         var borrador = estado.borrador
+        var compra = estado.compra
         var latencia = 0
         var ultimoModelo = contexto.model
         var huboRespaldo = false
@@ -134,6 +142,7 @@ open class AgentLoop(
                             modelName = ultimoModelo.modelName, modelId = ultimoModelo.id,
                             fallbackUsed = huboRespaldo, latencyMs = latencia, pendingWrite = pendiente,
                             escalation = "CAMBIO_NO_EJECUTADO", cards = tarjetas.values.toList(), borrador = borrador,
+                            compra = compra,
                         )
                     }
                     mensajes += PromptMessage(role = Role.ASSISTANT, content = texto)
@@ -152,6 +161,7 @@ open class AgentLoop(
                     cards = tarjetas.values.toList(),
                     borrador = borrador,
                     documents = documentos.values.toList(),
+                    compra = compra,
                 )
             }
 
@@ -189,6 +199,16 @@ open class AgentLoop(
                     val (r, tarjeta) = planificador.ejecutar(contexto, conversationId, call)
                     tarjeta?.let { tarjetas[it.card] = it }
                     r
+                } else if (call.name.startsWith(CompraTools.PREFIJO)) {
+                    // La compra en revision vive en el estado del hilo, como el
+                    // borrador de cotizacion; el registro pasa por la compuerta.
+                    val paso = compras.ejecutar(
+                        contexto, conversationId, turnId, call, compra, estado.adjuntos,
+                        WriteContext(estado.turn, pendiente, confirmado),
+                    )
+                    compra = paso.compra
+                    paso.tarjeta?.let { tarjetas[it.card] = it }
+                    paso.resultado
                 } else if (call.name.startsWith(PREFIJO_BORRADOR)) {
                     // El borrador vive en el estado del hilo: estas herramientas
                     // lo leen y lo reescriben, por eso no pasan por ToolExecutor.
@@ -219,7 +239,10 @@ open class AgentLoop(
                         contexto.tenantId, conversationId, invocacion.name, resultado.reason,
                     )
                     return LoopOutcome(
-                        text = MENSAJE_ESCALAMIENTO,
+                        // Al cliente se le dice que lo atiende una persona; a
+                        // quien usa el asistente del ERP, por que no se hizo.
+                        text = if (interno(contexto, playbook)) "No pude completar la operación: ${resultado.message}."
+                        else MENSAJE_ESCALAMIENTO,
                         usage = uso,
                         toolsCalled = ejecutadas,
                         modelName = ultimoModelo.modelName,
@@ -230,11 +253,14 @@ open class AgentLoop(
                         cards = tarjetas.values.toList(),
                         borrador = borrador,
                         escalation = "${resultado.reason}: ${resultado.message}",
+                        compra = compra,
                     )
                 }
 
                 if (resultado is ToolResult.Ok && call.name in MUTANTES) huboCambio = true
                 pendiente = recordarPreview(resultado, call, estado, pendiente)
+                // Una escritura hecha consume su previsualizacion: repetirla pide otra.
+                if (resultado is ToolResult.Ok && pendiente?.tool == call.name) pendiente = null
                 if (resultado is ToolResult.Ok) {
                     PanelCards.desde(resultado)?.let { tarjetas[it.card] = it }
                 }
@@ -266,8 +292,13 @@ open class AgentLoop(
             escalation = "TOOL_LOOP_EXHAUSTED",
             cards = tarjetas.values.toList(),
             borrador = borrador,
+            compra = compra,
         )
     }
+
+    /** Lo usa el personal de la empresa (asistente del ERP o audiencia de vendedor), no un cliente. */
+    private fun interno(contexto: ExecutionContext, playbook: Playbook): Boolean =
+        contexto.channel.kind == CANAL_ERP || playbook.audiencia(contexto.channel.kind) == Playbook.AUDIENCIA_VENDEDOR
 
     /**
      * Herramientas del borrador de cotizacion. Devuelve el resultado para el
@@ -463,20 +494,24 @@ open class AgentLoop(
         estado: SessionState,
         actual: PendingWrite?,
     ): PendingWrite? {
-        if (resultado !is ToolResult.Ok || call.name != TOOL_PREVIEW) return actual
-        val total = totalDe(resultado.data) ?: return actual
-
-        // Se anota contra la herramienta de ESCRITURA, con los mismos
-        // argumentos menos el total: es lo que se comparara al emitir.
-        val equivalente = ToolCall(TOOL_EMITIR, call.arguments)
-        return gate.pendingFrom(TOOL_EMITIR, total, estado.turn, equivalente)
+        if (resultado !is ToolResult.Ok) return actual
+        // La escritura equivalente a lo mostrado: la que declara el resultado
+        // (borradores que viven en el estado) o, si no, la que el catalogo dice
+        // que se previsualiza con esta herramienta, con los mismos argumentos
+        // menos el monto: es lo que se comparara al ejecutarla.
+        val equivalente = resultado.vistaPrevia
+            ?: catalogo.writeForPreview(call.name)?.let { ToolCall(it.name, call.arguments) }
+            ?: return actual
+        val spec = catalogo.byName(equivalente.name)?.write ?: return actual
+        val total = montoDe(resultado.data, spec.amountKey) ?: return actual
+        return gate.previsualizado(actual, equivalente, total, estado.turn)
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun totalDe(data: Any?): BigDecimal? = runCatching {
+    private fun montoDe(data: Any?, clave: String): BigDecimal? = runCatching {
         val mapa = json.readValue(json.writeValueAsString(data), Map::class.java) as? Map<String, Any?>
             ?: return@runCatching null
-        when (val t = mapa["total"]) {
+        when (val t = mapa[clave]) {
             is BigDecimal -> t
             is Number -> BigDecimal(t.toString())
             is String -> t.toBigDecimalOrNull()
@@ -494,8 +529,8 @@ open class AgentLoop(
     private fun comillas(s: String) = '"' + s.replace("\\", "\\\\").replace("\"", "\\\"") + '"'
 
     companion object {
-        const val TOOL_PREVIEW = "cotizaciones.preview"
         const val PREFIJO_BORRADOR = "cotizacion."
+        private const val CANAL_ERP = "erp"
 
         /** 'ancho=3; largo=4.5' → mapa. Claves en minusculas; lo vacio se ignora. */
         fun pares(texto: String?): Map<String, String> =
@@ -503,7 +538,6 @@ open class AgentLoop(
                 val i = parte.indexOf('=')
                 if (i <= 0) null else parte.substring(0, i).trim().lowercase() to parte.substring(i + 1).trim()
             }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }.toMap()
-        const val TOOL_EMITIR = "cotizaciones.issue"
 
         const val MENSAJE_ESCALAMIENTO =
             "Voy a pasar esta solicitud con un compañero del equipo para confirmarla. En un momento le escriben."
@@ -529,6 +563,8 @@ open class AgentLoop(
             "cotizacion.solicitar_cambio", "cotizacion.consultar", "cotizaciones.issue",
             "cotizacion.diseno", "cotizacion.confirmar_medidas", "cotizacion.producto_nuevo", "cotizacion.render", "cotizacion.aprobar_diseno",
             "cotizacion.aprobar", "cotizacion.rechazar", "cotizacion.motivo_rechazo",
+            "insumos.consumo",
+            CompraTools.AJUSTAR, CompraTools.REGISTRAR,
         ) + CitaService.MUTANTES + PlannerTools.MUTANTES
 
         /** Verbos con los que el modelo anuncia que hizo algo. */

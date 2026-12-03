@@ -36,7 +36,15 @@ data class TenantAgentRow(
     val typeResponseTimeoutMs: Int,
 )
 
-data class ChannelRow(val id: Long, val kind: String, val accountRef: String, val tenantAgentId: Long?, val name: String? = null)
+data class ChannelRow(
+    val id: Long,
+    val kind: String,
+    val accountRef: String,
+    val tenantAgentId: Long?,
+    val name: String? = null,
+    /** Agente que atiende al personal por este canal (WhatsApp); nulo = el personal se atiende como cliente. */
+    val staffTenantAgentId: Long? = null,
+)
 
 data class ChannelOwnerRow(val id: Long, val kind: String, val active: Boolean, val tenantId: Long?, val servedBy: List<Long>)
 
@@ -114,9 +122,13 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             """
             SELECT c.id, c.kind, c.account_ref, coalesce(w.name, pw.name, c.label) AS web_name,
                    (SELECT ca.tenant_agent_id FROM channel_agents ca
-                     WHERE ca.channel_id = c.id AND ca.tenant_id = ?
+                     WHERE ca.channel_id = c.id AND ca.tenant_id = ? AND ca.audience = 'cliente'
                        AND now() >= ca.valid_from AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
-                     ORDER BY ca.priority DESC, ca.valid_from DESC LIMIT 1) AS tenant_agent_id
+                     ORDER BY ca.priority DESC, ca.valid_from DESC LIMIT 1) AS tenant_agent_id,
+                   (SELECT ca.tenant_agent_id FROM channel_agents ca
+                     WHERE ca.channel_id = c.id AND ca.tenant_id = ? AND ca.audience = 'personal'
+                       AND now() >= ca.valid_from AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
+                     ORDER BY ca.priority DESC, ca.valid_from DESC LIMIT 1) AS staff_tenant_agent_id
             FROM channels c
             LEFT JOIN web_widgets w ON w.channel_id = c.id
             LEFT JOIN planner_widgets pw ON pw.channel_id = c.id
@@ -126,12 +138,13 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             ORDER BY c.kind, c.account_ref
             """.trimIndent(),
             { st ->
-                st.setLong(1, tenantId); st.setString(2, erpRef(tenantId)); st.setLong(3, tenantId)
-                st.setLong(4, tenantId); st.setLong(5, tenantId); st.setLong(6, tenantId)
+                st.setLong(1, tenantId); st.setLong(2, tenantId); st.setString(3, erpRef(tenantId)); st.setLong(4, tenantId)
+                st.setLong(5, tenantId); st.setLong(6, tenantId); st.setLong(7, tenantId)
             },
         ) { rs ->
             ChannelRow(rs.getLong("id"), rs.getString("kind"), rs.getString("account_ref"),
-                rs.getObject("tenant_agent_id")?.let { rs.getLong("tenant_agent_id") }, rs.getString("web_name"))
+                rs.getObject("tenant_agent_id")?.let { rs.getLong("tenant_agent_id") }, rs.getString("web_name"),
+                rs.getObject("staff_tenant_agent_id")?.let { rs.getLong("staff_tenant_agent_id") })
         }
 
     // ── numeros de WhatsApp ─────────────────────────────────────────────────
@@ -179,7 +192,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             SELECT w.channel_id, w.name, w.public_key, ARRAY(SELECT jsonb_array_elements_text(w.allowed_origins)) AS origins,
                    w.title, w.greeting, w.color, w.show_prices, c.is_active, w.created_at,
                    (SELECT ca.tenant_agent_id FROM channel_agents ca
-                     WHERE ca.channel_id = c.id AND ca.tenant_id = w.tenant_id
+                     WHERE ca.channel_id = c.id AND ca.tenant_id = w.tenant_id AND ca.audience = 'cliente'
                        AND now() >= ca.valid_from AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
                      ORDER BY ca.priority DESC, ca.valid_from DESC LIMIT 1) AS tenant_agent_id
             FROM web_widgets w JOIN channels c ON c.id = w.channel_id
@@ -247,7 +260,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
                    w.category_ids::text AS category_ids, w.fit_threshold_pct,
                    w.retention_days, w.max_options, w.contact_whatsapp, c.is_active, w.created_at,
                    (SELECT ca.tenant_agent_id FROM channel_agents ca
-                     WHERE ca.channel_id = c.id AND ca.tenant_id = w.tenant_id
+                     WHERE ca.channel_id = c.id AND ca.tenant_id = w.tenant_id AND ca.audience = 'cliente'
                        AND now() >= ca.valid_from AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
                      ORDER BY ca.priority DESC, ca.valid_from DESC LIMIT 1) AS tenant_agent_id
             FROM planner_widgets w JOIN channels c ON c.id = w.channel_id
@@ -335,20 +348,37 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             { st -> st.setString(1, erpRef(tenantId)); st.setString(2, """{"buttons":0,"markdown":true,"maxChars":4000,"streaming":false}""") },
         ) { it.getLong(1) }.first()
 
-    /** Termina hoy las asignaciones vigentes del canal para la empresa. */
-    fun endAssignments(channelId: Long, tenantId: Long) {
+    /**
+     * Termina hoy las asignaciones vigentes del canal para la empresa: las de
+     * una audiencia (clientes, por defecto, o personal) o, con null, todas.
+     */
+    fun endAssignments(channelId: Long, tenantId: Long, audience: String? = AUDIENCIA_CLIENTE) {
         jdbc.prepareStatement(
             """
             UPDATE channel_agents SET valid_to = now()
             WHERE channel_id = ? AND tenant_id = ? AND now() < coalesce(valid_to, 'infinity'::timestamptz)
+              AND (?::varchar IS NULL OR audience = ?::varchar)
             """.trimIndent(),
-        ) { st -> st.setLong(1, channelId); st.setLong(2, tenantId); st.executeUpdate() }
+        ) { st -> st.setLong(1, channelId); st.setLong(2, tenantId); st.setString(3, audience); st.setString(4, audience); st.executeUpdate() }
     }
 
-    fun assign(channelId: Long, tenantId: Long, agentId: Long, tenantAgentId: Long) {
+    /** Termina hoy todas las asignaciones vigentes de un agente de la empresa (al archivarlo). */
+    fun endAssignmentsOfAgent(tenantId: Long, tenantAgentId: Long) {
         jdbc.prepareStatement(
-            "INSERT INTO channel_agents (channel_id, tenant_id, agent_id, tenant_agent_id, priority) VALUES (?, ?, ?, ?, 10)",
-        ) { st -> st.setLong(1, channelId); st.setLong(2, tenantId); st.setLong(3, agentId); st.setLong(4, tenantAgentId); st.executeUpdate() }
+            """
+            UPDATE channel_agents SET valid_to = now()
+            WHERE tenant_id = ? AND tenant_agent_id = ? AND now() < coalesce(valid_to, 'infinity'::timestamptz)
+            """.trimIndent(),
+        ) { st -> st.setLong(1, tenantId); st.setLong(2, tenantAgentId); st.executeUpdate() }
+    }
+
+    fun assign(channelId: Long, tenantId: Long, agentId: Long, tenantAgentId: Long, audience: String = AUDIENCIA_CLIENTE) {
+        jdbc.prepareStatement(
+            "INSERT INTO channel_agents (channel_id, tenant_id, agent_id, tenant_agent_id, priority, audience) VALUES (?, ?, ?, ?, 10, ?)",
+        ) { st ->
+            st.setLong(1, channelId); st.setLong(2, tenantId); st.setLong(3, agentId); st.setLong(4, tenantAgentId)
+            st.setString(5, audience); st.executeUpdate()
+        }
     }
 
     // ── agentes de la empresa ───────────────────────────────────────────────
@@ -494,6 +524,9 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
     )
 
     companion object {
+        const val AUDIENCIA_CLIENTE = "cliente"
+        const val AUDIENCIA_PERSONAL = "personal"
+
         fun erpRef(tenantId: Long) = "erp:$tenantId"
         fun waRef(phoneNumberId: String) = "wa:$phoneNumberId"
 

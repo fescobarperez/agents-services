@@ -40,6 +40,10 @@ dependencies {
     // Cache del contexto de ejecucion (5 min por canal+empresa).
     implementation("io.micronaut.cache:micronaut-cache-caffeine")
 
+    // Facturas en PDF: sus paginas se pasan a imagen para el modelo de vision
+    // y se toma su texto. La misma version que usa el ERP.
+    implementation("org.apache.pdfbox:pdfbox:3.0.3")
+
     implementation("org.jetbrains.kotlin:kotlin-reflect:${kotlinVersion}")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:${kotlinVersion}")
 

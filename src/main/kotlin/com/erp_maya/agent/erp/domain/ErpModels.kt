@@ -286,7 +286,7 @@ data class QuoteLineWrite(
 )
 
 /** Fallo hablando con maya-erp-services. */
-class ErpException(mensaje: String, causa: Throwable? = null) : RuntimeException(mensaje, causa)
+open class ErpException(mensaje: String, causa: Throwable? = null) : RuntimeException(mensaje, causa)
 
 /** GET /api/quotes/by-client/{id}: en que va cada cotizacion del cliente. */
 @Serdeable

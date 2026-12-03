@@ -6,6 +6,7 @@ import com.erp_maya.agent.erp.domain.ErpException
 import com.erp_maya.agent.erp.domain.LeadWrite
 import com.erp_maya.agent.erp.domain.ProductSummary
 import com.erp_maya.agent.erp.domain.QuoteLineRequest
+import com.erp_maya.agent.insumo.InsumoTools
 import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.playbook.service.PlaybookService
 import com.erp_maya.agent.tools.domain.ToolCall
@@ -27,6 +28,7 @@ open class ToolExecutor(
     private val catalogo: ToolCatalog,
     private val gate: WriteGate,
     private val playbooks: PlaybookService,
+    private val insumos: InsumoTools,
 ) {
 
     open fun execute(
@@ -65,6 +67,8 @@ open class ToolExecutor(
         idempotencyKey: String,
     ): Any? {
         val t = contexto.tenantId
+        // Consultas de inventario para el personal (solo lectura).
+        if (call.name.startsWith(InsumoTools.PREFIJO)) return insumos.ejecutar(t, conversationId, call)
         return when (call.name) {
             "productos.search" -> {
                 val encontrados = conExistencias(

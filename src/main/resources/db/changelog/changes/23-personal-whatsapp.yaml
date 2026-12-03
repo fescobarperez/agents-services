@@ -1,0 +1,24 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Personal por WhatsApp (fase 4b de insumos). Un canal puede tener, ademas
+  # del agente que atiende a los clientes, uno para el personal de la empresa.
+  # Cuando escribe un numero que el ERP reconoce como un usuario que acepto
+  # que TINO lo atienda (users.whatsapp_staff), lo atiende el agente
+  # «personal» con el token de ESE usuario (sus permisos). Sin asignacion
+  # «personal», todos se atienden como clientes, como hasta hoy.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 230-channel-agents-audience
+      author: stackline
+      comment: A quien atiende cada asignacion de agente del canal (clientes o personal).
+      changes:
+        - addColumn:
+            tableName: channel_agents
+            columns:
+              - column: { name: audience, type: VARCHAR(12), defaultValue: cliente, constraints: { nullable: false } }
+        - sql:
+            sql: ALTER TABLE channel_agents ADD CONSTRAINT ck_channel_agents_audience CHECK (audience IN ('cliente', 'personal'));
+      rollback:
+        - sql:
+            sql: ALTER TABLE channel_agents DROP CONSTRAINT ck_channel_agents_audience;
+        - dropColumn: { tableName: channel_agents, columnName: audience }

@@ -48,3 +48,5 @@ databaseChangeLog:
       file: db/changelog/changes/21-planificador.yaml
   - include:
       file: db/changelog/changes/22-planificador-categorias.yaml
+  - include:
+      file: db/changelog/changes/23-personal-whatsapp.yaml

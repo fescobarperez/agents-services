@@ -52,7 +52,7 @@ open class TenantAdminService(
         val canales = repo.channels(tenantId)
         val herramientasTipo = admin.tools()
         val agentes = repo.agents(tenantId).map { a -> vista(a, herramientasTipo[a.agentId].orEmpty(), canales) }
-        val vistas = canales.map { ChannelView(it.id, it.kind, it.accountRef, it.tenantAgentId, it.name) }
+        val vistas = canales.map { ChannelView(it.id, it.kind, it.accountRef, it.tenantAgentId, it.name, it.staffTenantAgentId) }
         val conErp = if (canales.none { it.accountRef == TenantAdminRepository.erpRef(tenantId) }) {
             // El del ERP siempre se ofrece; se crea al asignarlo.
             vistas + ChannelView(null, "erp", TenantAdminRepository.erpRef(tenantId), null)
@@ -130,12 +130,32 @@ open class TenantAdminService(
         return view(tenantId)
     }
 
+    /**
+     * El agente que atiende al personal por este WhatsApp (fase 4b): cuando
+     * escribe un usuario de la empresa que acepto que TINO lo atienda, lo
+     * atiende este agente con los permisos de ese usuario. `tenantAgentId`
+     * nulo lo quita: el personal se atiende como cliente.
+     */
+    @Transactional
+    open fun setStaffAgent(tenantId: Long, channelId: Long, body: Map<String, Any?>): TenantAiView {
+        val canal = repo.channels(tenantId).firstOrNull { it.id == channelId && it.kind == "whatsapp" }
+            ?: throw AdminException.notFound("Ese número no está conectado a esta empresa")
+        val f = linkedMapOf<String, String>()
+        val agente = agenteParaCanal(tenantId, body, f)
+        if (f.isNotEmpty()) throw AdminException.validation(f)
+        repo.endAssignments(canal.id, tenantId, TenantAdminRepository.AUDIENCIA_PERSONAL)
+        agente?.let { repo.assign(canal.id, tenantId, it.agentId, it.id, TenantAdminRepository.AUDIENCIA_PERSONAL) }
+        adminService.invalidar()
+        log.info("agente del personal empresa={} canal={} agente={}", tenantId, channelId, agente?.id)
+        return view(tenantId)
+    }
+
     /** Desconecta el numero: deja de atenderse y desaparece de la empresa (se puede volver a conectar). */
     @Transactional
     open fun disconnectWhatsApp(tenantId: Long, channelId: Long): TenantAiView {
         val canal = repo.channels(tenantId).firstOrNull { it.id == channelId && it.kind == "whatsapp" }
             ?: throw AdminException.notFound("Ese número no está conectado a esta empresa")
-        repo.endAssignments(canal.id, tenantId)
+        repo.endAssignments(canal.id, tenantId, audience = null)
         repo.setChannelActive(canal.id, false)
         adminService.invalidar()
         log.info("whatsapp desconectado empresa={} canal={}", tenantId, channelId)
@@ -360,7 +380,7 @@ open class TenantAdminService(
     open fun archiveAgent(tenantId: Long, id: Long): TenantAiView {
         val a = repo.agent(tenantId, id) ?: throw AdminException.notFound("El agente no existe en esta empresa")
         if (!a.archived) {
-            repo.channels(tenantId).filter { it.tenantAgentId == id }.forEach { repo.endAssignments(it.id, tenantId) }
+            repo.endAssignmentsOfAgent(tenantId, id)
             repo.archive(id)
             adminService.invalidar()
             log.info("agente de empresa archivado empresa={} id={}", tenantId, id)

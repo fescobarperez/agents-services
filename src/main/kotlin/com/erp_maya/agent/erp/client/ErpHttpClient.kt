@@ -1,5 +1,9 @@
 package com.erp_maya.agent.erp.client
 
+import com.erp_maya.agent.erp.domain.ErpPurchasePreview
+import com.erp_maya.agent.erp.domain.ErpPurchaseRegistered
+import com.erp_maya.agent.erp.domain.ErpPurchaseRequest
+import com.erp_maya.agent.erp.domain.ErpSupplier
 import com.erp_maya.agent.erp.domain.AiLimit
 import com.erp_maya.agent.erp.domain.CatalogCategory
 import com.erp_maya.agent.erp.domain.CatalogProduct
@@ -33,6 +37,19 @@ import com.erp_maya.agent.erp.domain.ProductSummary
 import com.erp_maya.agent.erp.domain.QuoteLineRequest
 import com.erp_maya.agent.erp.domain.QuotePreview
 import com.erp_maya.agent.erp.domain.StockInfo
+import com.erp_maya.agent.erp.domain.ErpForbiddenException
+import com.erp_maya.agent.erp.domain.ErpBatchItem
+import com.erp_maya.agent.erp.domain.ErpBatchPreview
+import com.erp_maya.agent.erp.domain.ErpBatchRequest
+import com.erp_maya.agent.erp.domain.ErpLotBalance
+import com.erp_maya.agent.erp.domain.ErpSuppliesList
+import com.erp_maya.agent.erp.domain.ErpLotInfo
+import com.erp_maya.agent.erp.domain.ErpLotMovement
+import com.erp_maya.agent.erp.domain.ErpLotPatient
+import com.erp_maya.agent.erp.domain.ErpReorderRow
+import com.erp_maya.agent.erp.domain.ErpStockAlert
+import com.erp_maya.agent.erp.domain.ErpStockAlerts
+import com.erp_maya.agent.erp.domain.ErpStockLine
 import com.erp_maya.agent.erp.domain.SaludAppointment
 import com.erp_maya.agent.erp.domain.SaludAppointmentType
 import com.erp_maya.agent.erp.domain.SaludAppointmentWrite
@@ -107,6 +124,8 @@ data class ErpStockRow(
     val productId: Long,
     @Nullable val branchName: String? = null,
     @Nullable val quantity: BigDecimal? = null,
+    /** Sin lotes vencidos, en cuarentena ni retirados; nulo en un ERP anterior a los lotes. */
+    @Nullable val available: BigDecimal? = null,
 )
 
 /** POST /api/clients (ClientDtos.Request del ERP). */
@@ -229,9 +248,58 @@ open class ErpHttpClient(
         // Validada: StockController → List<StockRow>, una fila por sucursal/lote.
         val uri = UriBuilder.of("/api/stock").queryParam("productId", productId).build()
         val filas = lista(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpStockRow::class.java)
-        val total = filas.fold(BigDecimal.ZERO) { acc, f -> acc + (f.quantity ?: BigDecimal.ZERO) }
-        val sucursales = filas.mapNotNull { it.branchName }.distinct()
+        // Lo disponible, no la cantidad: un lote vencido o en cuarentena no se ofrece.
+        val total = filas.fold(BigDecimal.ZERO) { acc, f -> acc + (f.available ?: f.quantity ?: BigDecimal.ZERO) }
+        val sucursales = filas.filter { (it.available ?: it.quantity ?: BigDecimal.ZERO).signum() > 0 }
+            .mapNotNull { it.branchName }.distinct()
         return StockInfo(productId, total, sucursales.singleOrNull())
+    }
+
+    // ── Inventario e insumos ─────────────────────────────────────────────
+
+    override fun stockLines(tenantId: Long, conversationId: Long, productId: Long): List<ErpStockLine> {
+        val uri = UriBuilder.of("/api/stock").queryParam("productId", productId).build().toString()
+        return lista(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpStockLine::class.java)
+    }
+
+    override fun lotsExpiring(tenantId: Long, conversationId: Long, days: Int, query: String?): List<ErpLotBalance> {
+        val uri = UriBuilder.of("/api/stock/lots").queryParam("days", days)
+            .let { b -> if (!query.isNullOrBlank()) b.queryParam("q", query.trim()) else b }
+            .build().toString()
+        return lista(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpLotBalance::class.java)
+    }
+
+    override fun stockAlerts(tenantId: Long, conversationId: Long): List<ErpStockAlert> =
+        uno(HttpRequest.GET<Any>("/api/stock/alerts"), tenantId, conversationId, ErpStockAlerts::class.java)?.items.orEmpty()
+
+    override fun findLots(tenantId: Long, conversationId: Long, code: String, productId: Long?): List<ErpLotInfo> {
+        val uri = UriBuilder.of("/api/stock/lots/find").queryParam("code", code.trim())
+            .let { b -> if (productId != null) b.queryParam("productId", productId) else b }
+            .build().toString()
+        return lista(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpLotInfo::class.java)
+    }
+
+    override fun lotMovements(tenantId: Long, conversationId: Long, lotId: Long): List<ErpLotMovement> =
+        lista(HttpRequest.GET<Any>("/api/stock/lots/$lotId/movements"), tenantId, conversationId, ErpLotMovement::class.java)
+
+    override fun lotPatients(tenantId: Long, conversationId: Long, lotId: Long): List<ErpLotPatient> =
+        lista(HttpRequest.GET<Any>("$SALUD/lots/$lotId/patients"), tenantId, conversationId, ErpLotPatient::class.java)
+
+    override fun suppliesPreview(tenantId: Long, conversationId: Long, appointmentId: Long, items: List<ErpBatchItem>): ErpBatchPreview =
+        uno(HttpRequest.POST("$SALUD/appointments/$appointmentId/supplies/preview", ErpBatchRequest(items)),
+            tenantId, conversationId, ErpBatchPreview::class.java)
+            ?: throw ErpException("No hay una cita con id $appointmentId")
+
+    override fun suppliesAdd(tenantId: Long, conversationId: Long, appointmentId: Long, items: List<ErpBatchItem>): ErpSuppliesList =
+        uno(HttpRequest.POST("$SALUD/appointments/$appointmentId/supplies/batch", ErpBatchRequest(items)),
+            tenantId, conversationId, ErpSuppliesList::class.java)
+            ?: throw ErpException("No hay una cita con id $appointmentId")
+
+    override fun reorderSuggestions(tenantId: Long, conversationId: Long, days: Int?): List<ErpReorderRow> {
+        val uri = UriBuilder.of("/api/stock/reorder")
+            .let { b -> if (days != null) b.queryParam("days", days) else b }
+            .build().toString()
+        return lista(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpReorderRow::class.java)
     }
 
     override fun findCustomerByPhone(tenantId: Long, conversationId: Long, phone: String): CustomerSummary? {
@@ -594,6 +662,33 @@ open class ErpHttpClient(
         uno(HttpRequest.POST("$SALUD/patients/from-client/$clientId", alta), tenantId, conversationId, SaludPatientDetail::class.java)
             ?: throw ErpException("No existe el cliente $clientId")
 
+    override fun attachment(tenantId: Long, conversationId: Long, attachmentId: Long): ByteArray? {
+        // AgentAttachmentController: bytes con su Content-Type; 404 si no existe o vencio.
+        val r = ejecutar(HttpRequest.GET<Any>("/api/agent/attachments/$attachmentId"), tenantId, conversationId, MediaType.ALL_TYPE) { decorado ->
+            provider.client().toBlocking().exchange(decorado, ByteArray::class.java)
+        } ?: return null
+        return r.body()
+    }
+
+    override fun searchSuppliers(tenantId: Long, conversationId: Long, query: String, limit: Int): List<ErpSupplier> {
+        // SupplierController → Page<SupplierDtos.Response>; busca por nombre.
+        val uri = UriBuilder.of("/api/suppliers").queryParam("search", query).queryParam("size", limit).build()
+        return pagina(HttpRequest.GET<Any>(uri), tenantId, conversationId, ErpSupplier::class.java)
+    }
+
+    override fun productsBySupplier(tenantId: Long, conversationId: Long, supplierId: Long): List<ProductSummary> =
+        // ProductController → List<ProductResponse> de los productos con ese proveedor.
+        lista(HttpRequest.GET<Any>("/api/products/by-supplier/$supplierId"), tenantId, conversationId, ErpProduct::class.java)
+            .map { it.resumen() }
+
+    override fun purchasePreview(tenantId: Long, conversationId: Long, request: ErpPurchaseRequest): ErpPurchasePreview =
+        uno(HttpRequest.POST("/api/purchase-invoices/register/preview", request), tenantId, conversationId, ErpPurchasePreview::class.java)
+            ?: throw ErpException("El ERP no devolvio la vista previa de la compra")
+
+    override fun purchaseRegister(tenantId: Long, conversationId: Long, request: ErpPurchaseRequest): ErpPurchaseRegistered =
+        uno(HttpRequest.POST("/api/purchase-invoices/register", request), tenantId, conversationId, ErpPurchaseRegistered::class.java)
+            ?: throw ErpException("El ERP no devolvio la compra registrada")
+
     /**
      * Toda peticion lleva empresa y conversacion, aunque la URL ya las
      * implicara: es lo que permite al ERP auditar en nombre de quien actuo el
@@ -655,13 +750,12 @@ open class ErpHttpClient(
                 HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN -> if (ErpUserToken.get() != null) {
                     // Con el token del usuario no hay nada que renovar: vencio
                     // su sesion o no tiene permiso para esto.
-                    throw ErpException(
-                        if (e.status == HttpStatus.FORBIDDEN) "El usuario no tiene permiso para ${req.path}"
-                        else "La sesion del usuario en el ERP vencio",
-                        e,
-                    )
+                    if (e.status == HttpStatus.FORBIDDEN) {
+                        throw ErpForbiddenException("El usuario no tiene permiso para ${req.path}", e)
+                    }
+                    throw ErpException("La sesion del usuario en el ERP vencio", e)
                 } else if (e.status == HttpStatus.FORBIDDEN) {
-                    throw ErpException("El servicio no tiene permiso para ${req.path}", e)
+                    throw ErpForbiddenException("El servicio no tiene permiso para ${req.path}", e)
                 } else {
                     // Un 401 casi siempre es el token vencido antes de tiempo.
                     // Se descarta y se reintenta UNA vez; si vuelve a fallar es

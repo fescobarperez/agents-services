@@ -154,6 +154,76 @@ class WriteGateTest {
         assertEquals(GateDecision.Reason.OVER_LIMIT, escalamiento(d).reason)
     }
 
+    // ── Compuerta generica: insumos.consumo (fase 4) ─────────────────────
+    // Su monto es el costo que mostro la previsualizacion; la llamada no lo repite.
+
+    private val consumo = ToolCall(
+        "insumos.consumo",
+        mapOf("citaId" to 15, "insumos" to listOf(mapOf("productId" to 5, "cantidad" to 2))),
+    )
+
+    private fun pendienteConsumo(costo: String = "120.00", turno: Int = 4, call: ToolCall = consumo) =
+        gate.pendingFrom("insumos.consumo", BigDecimal(costo), turno, call)
+
+    @Test
+    fun `el consumo pasa con su previsualizacion, confirmado y dentro del tope del permiso`() {
+        val d = gate.evaluate(contextoConsumo(), consumo, WriteContext(5, pendienteConsumo(), confirmed = true))
+        assertEquals(GateDecision.Allow, d)
+    }
+
+    @Test
+    fun `el consumo sin previsualizacion no se registra`() {
+        val d = gate.evaluate(contextoConsumo(), consumo, WriteContext(5, null, confirmed = true))
+        assertEquals(GateDecision.Reason.NO_PREVIEW, escalamiento(d).reason)
+    }
+
+    @Test
+    fun `el consumo concedido como lectura igual pasa por la compuerta`() {
+        // El catalogo lo declara de escritura: el modo del permiso no lo saca de aqui.
+        val d = gate.evaluate(contextoConsumo(modo = ToolMode.READ), consumo, WriteContext(5, null, confirmed = true))
+        assertEquals(GateDecision.Reason.NO_PREVIEW, escalamiento(d).reason)
+    }
+
+    @Test
+    fun `al consumo le aplica el tope del permiso, no el de cotizaciones`() {
+        // Tope de cotizacion de la empresa 50, del permiso 500: un costo de 120 pasa.
+        assertEquals(
+            GateDecision.Allow,
+            gate.evaluate(contextoConsumo(quoteLimit = "50"), consumo, WriteContext(5, pendienteConsumo(), true)),
+        )
+        val caro = gate.evaluate(contextoConsumo(), consumo, WriteContext(5, pendienteConsumo(costo = "900"), true))
+        assertEquals(GateDecision.Reason.OVER_LIMIT, escalamiento(caro).reason)
+        val sinTope = gate.evaluate(contextoConsumo(toolMax = null), consumo, WriteContext(5, pendienteConsumo(), true))
+        assertEquals(GateDecision.Reason.NO_LIMIT_SET, escalamiento(sinTope).reason)
+    }
+
+    @Test
+    fun `si cambian los insumos despues de mostrarlos no se registra`() {
+        val otro = consumo.copy(arguments = consumo.arguments + ("insumos" to listOf(mapOf("productId" to 5, "cantidad" to 3))))
+        val d = gate.evaluate(contextoConsumo(), otro, WriteContext(5, pendienteConsumo(), true))
+        assertEquals(GateDecision.Reason.ARGS_CHANGED, escalamiento(d).reason)
+    }
+
+    @Test
+    fun `el orden de las claves y 2 o 2,0 no cambian la operacion`() {
+        val igual = consumo.copy(arguments = mapOf("insumos" to listOf(mapOf("cantidad" to 2.0, "productId" to 5)), "citaId" to 15L))
+        assertEquals(GateDecision.Allow, gate.evaluate(contextoConsumo(), igual, WriteContext(5, pendienteConsumo(), true)))
+    }
+
+    @Test
+    fun `la previsualizacion de una cotizacion no sirve para registrar consumo`() {
+        val d = gate.evaluate(contextoConsumo(), consumo, WriteContext(5, pendiente(), true))
+        assertEquals(GateDecision.Reason.NO_PREVIEW, escalamiento(d).reason)
+    }
+
+    private fun contextoConsumo(
+        modo: ToolMode = ToolMode.WRITE,
+        toolMax: String? = "500",
+        quoteLimit: String? = "25000",
+    ) = contexto(quoteLimit = quoteLimit).let { c ->
+        c.copy(tools = c.tools + ToolGrant("insumos.consumo", modo, false, toolMax?.let(::BigDecimal)))
+    }
+
     private fun escalamiento(d: GateDecision) =
         assertInstanceOf(GateDecision.Escalate::class.java, d)
 

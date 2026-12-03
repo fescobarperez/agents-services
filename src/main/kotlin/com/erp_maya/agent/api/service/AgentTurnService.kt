@@ -7,9 +7,14 @@ import com.erp_maya.agent.api.dto.TurnRequest
 import com.erp_maya.agent.api.dto.TurnResponse
 import com.erp_maya.agent.api.dto.TurnState
 import com.erp_maya.agent.api.security.CallerCredentials
+import com.erp_maya.agent.compra.CompraTools
 import com.erp_maya.agent.context.domain.Capabilities
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.context.service.ExecutionContextResolver
+import com.erp_maya.agent.erp.client.ErpStaffService
+import com.erp_maya.agent.erp.client.ErpUserToken
+import com.erp_maya.agent.erp.client.Personal
+import com.erp_maya.agent.personal.PersonalActual
 import com.erp_maya.agent.conversation.domain.AgentTurn
 import com.erp_maya.agent.conversation.domain.Direction
 import com.erp_maya.agent.conversation.domain.TurnInProgressException
@@ -19,6 +24,7 @@ import com.erp_maya.agent.model.repository.AgentRunRepository
 import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.playbook.service.PlaybookService
 import com.erp_maya.agent.tools.service.ConfirmationDetector
+import com.erp_maya.agent.prompt.domain.AdjuntoChat
 import com.erp_maya.agent.prompt.domain.FotoCliente
 import com.erp_maya.agent.prompt.domain.SessionState
 import com.erp_maya.agent.prompt.service.ContextoDeCanal
@@ -55,6 +61,10 @@ open class AgentTurnService(
     private val cuota: AiQuotaService,
     /** Lo que cada canal agrega al prompt (p. ej. el estado del planificador). */
     private val contextosDeCanal: List<ContextoDeCanal>,
+    /** Reconoce al personal que escribe por WhatsApp (fase 4b). */
+    private val personal: ErpStaffService,
+    /** Compras desde la foto de una factura: sus botones del panel. */
+    private val compras: CompraTools,
 ) {
 
     /**
@@ -69,8 +79,36 @@ open class AgentTurnService(
     ): TurnResponse {
         // La empresa sale de la credencial si la trae; si no, de la cuenta del
         // canal. En ningun caso del cuerpo de la peticion.
-        val contexto = resolver.resolve(request.conversationRef.account, caller.tenantId)
+        val base = resolver.resolve(request.conversationRef.account, caller.tenantId)
 
+        // Personal por WhatsApp: si el canal tiene agente del personal y el ERP
+        // reconoce el numero, lo atiende ese agente con el token de ESE usuario.
+        val delPersonal = personalDe(request, base)
+            ?: return atender(request, base, entrantesRegistrados)
+        val (contexto, quien) = delPersonal
+        log.info("turno del personal tenant={} usuario={} agente={}", contexto.tenantId, quien.userId, contexto.agent.code)
+        return PersonalActual.con(quien) {
+            ErpUserToken.con(quien.token) { atender(request, contexto, entrantesRegistrados) }
+        }
+    }
+
+    /**
+     * El agente del personal y quien escribe, si aplica: solo en WhatsApp, solo
+     * si la empresa le asigno al canal un agente del personal en la consola y
+     * solo si el ERP reconoce el numero como un usuario que lo acepto.
+     */
+    private fun personalDe(request: TurnRequest, base: ExecutionContext): Pair<ExecutionContext, Personal>? {
+        if (base.channel.kind != CANAL_WHATSAPP && !base.channel.accountRef.startsWith("wa:")) return null
+        val equipo = resolver.resolvePersonal(request.conversationRef.account, base.tenantId).orElse(null) ?: return null
+        val quien = personal.identificar(base.tenantId, request.conversationRef.externalId) ?: return null
+        return equipo to quien
+    }
+
+    private fun atender(
+        request: TurnRequest,
+        contexto: ExecutionContext,
+        entrantesRegistrados: List<String>,
+    ): TurnResponse {
         val conversacion = conversaciones.abrirConversacion(contexto, request.conversationRef.externalId)
         val turno = conversaciones.abrirTurno(conversacion.id, request.idempotencyKey)
 
@@ -85,7 +123,12 @@ open class AgentTurnService(
                 conversacion.id, turno.id, request.idempotencyKey,
                 // Una accion del panel no trae texto: se guarda descrita para
                 // que el historial (y el modelo en turnos siguientes) la vea.
-                request.input.text ?: acciones.describir(request.input),
+                request.input.text?.takeIf { it.isNotBlank() } ?: when {
+                    request.input.esAccion && CompraTools.esAccion(request.input.actionId) -> compras.describir(request.input)
+                    request.input.esAccion -> acciones.describir(request.input)
+                    request.input.conImagenes -> marcaAdjunto(request.input.images.orEmpty())
+                    else -> acciones.describir(request.input)
+                },
             )
         } else {
             // WhatsApp: los mensajes ya se guardaron al llegar, uno por wamid.
@@ -160,7 +203,21 @@ open class AgentTurnService(
                 }
             }
         }
-        val entrante = listOfNotNull(request.input.text?.takeIf { it.isNotBlank() }, lectura?.notaParaModelo)
+        // Chat del ERP: el archivo (imagen o PDF) se guardo en el ERP y llega
+        // por su id. No se lee aqui ni lo ve el modelo: se recuerda y lo usa la
+        // herramienta que aplique (p. ej. compras.leer_factura). Solo el canal
+        // interno, cuyo token es el del usuario que lo subio.
+        val adjuntosDelChat = request.input.images
+            ?.filter { it.source == InputImage.SOURCE_ERP && it.ref.isNotBlank() }
+            ?.takeIf { it.isNotEmpty() && contexto.channel.kind == CANAL_ERP }
+        val adjuntos = recordarAdjuntos(identificado.adjuntos, adjuntosDelChat)
+        val notaAdjuntos = adjuntosDelChat?.let { nuevos ->
+            val numerados = nuevos.mapNotNull { n ->
+                adjuntos.indexOfFirst { it.ref == n.ref }.takeIf { it >= 0 }?.let { (it + 1) to esPdf(n.mimeType) }
+            }
+            notaAdjuntos(numerados)
+        }
+        val entrante = listOfNotNull(request.input.text?.takeIf { it.isNotBlank() }, lectura?.notaParaModelo, notaAdjuntos)
             .joinToString("\n\n")
             .ifBlank { null }
 
@@ -171,6 +228,7 @@ open class AgentTurnService(
             borrador = borradores.revisarVigencia(contexto, conversationId, identificado.borrador, playbook),
             // Las fotos de este turno, con su lectura, para poder hacer un render sobre ellas.
             fotos = recordarFotos(identificado.fotos, fotosDelCanal, lectura),
+            adjuntos = adjuntos,
         )
 
         // La ventana excluye los entrantes de ESTE turno para no duplicarlos:
@@ -205,6 +263,7 @@ open class AgentTurnService(
             telefono = telefono,
             playbook = playbook,
             aprobacion = aprobacion,
+            turnId = turnId,
         )
 
         // Se audita SIEMPRE, con el modelo que de verdad respondio y no con el
@@ -246,7 +305,12 @@ open class AgentTurnService(
         conversaciones.guardarEstado(
             conversationId,
             json.writeValueAsString(
-                estado.copy(turn = estado.turn + 1, pendingWrite = salida.pendingWrite, borrador = salida.borrador),
+                estado.copy(
+                    turn = estado.turn + 1,
+                    pendingWrite = salida.pendingWrite,
+                    borrador = salida.borrador,
+                    compra = salida.compra,
+                ),
             ),
         )
         conversaciones.completar(
@@ -319,6 +383,9 @@ open class AgentTurnService(
         turnId: Long,
     ): TurnResponse {
         val estado = leerEstado(conversationId)
+        if (CompraTools.esAccion(request.input.actionId)) {
+            return ejecutarAccionCompra(request, contexto, conversationId, turnId, estado)
+        }
         val paso = acciones.ejecutar(contexto, conversationId, idConversacion(conversationId), estado.borrador, request.input)
 
         val respuesta = TurnResponse(
@@ -340,6 +407,70 @@ open class AgentTurnService(
         )
         return respuesta
     }
+
+    /**
+     * Un boton del panel de la compra en revision (corregir, registrar,
+     * descartar). Tampoco pasa por el modelo; el registro si pasa por la
+     * compuerta, con el pulsar del boton como confirmacion explicita.
+     */
+    private fun ejecutarAccionCompra(
+        request: TurnRequest,
+        contexto: ExecutionContext,
+        conversationId: Long,
+        turnId: Long,
+        estado: SessionState,
+    ): TurnResponse {
+        val paso = compras.accion(contexto, conversationId, estado, request.input)
+        val respuesta = TurnResponse(
+            conversationId = idConversacion(conversationId),
+            turnId = AgentTurn.publicId(turnId),
+            events = listOf(AgentEvent.Text(paso.mensaje)) + paso.tarjetas,
+            state = TurnState(summaryVersion = estado.summaryVersion),
+        )
+        conversaciones.registrarSaliente(conversationId, turnId, paso.mensaje)
+        conversaciones.guardarEstado(
+            conversationId,
+            json.writeValueAsString(estado.copy(turn = estado.turn + 1, compra = paso.compra, pendingWrite = paso.pendiente)),
+        )
+        conversaciones.completar(turnId, json.writeValueAsString(respuesta))
+        log.info(
+            "accion tenant={} conversation={} turn={} accion={}",
+            contexto.tenantId, respuesta.conversationId, respuesta.turnId, request.input.actionId,
+        )
+        return respuesta
+    }
+
+    /** Los adjuntos nuevos al final; solo los ultimos [AdjuntoChat.MAXIMO]. */
+    private fun recordarAdjuntos(antes: List<AdjuntoChat>, nuevos: List<InputImage>?): List<AdjuntoChat> {
+        if (nuevos.isNullOrEmpty()) return antes
+        val ahora = System.currentTimeMillis()
+        val agregados = nuevos.map { AdjuntoChat(ref = it.ref, mimeType = it.mimeType, recibidaMs = ahora) }
+        return (antes.filterNot { a -> agregados.any { it.ref == a.ref } } + agregados).takeLast(AdjuntoChat.MAXIMO)
+    }
+
+    /**
+     * Lo que el modelo sabe de un archivo adjunto (imagen o PDF): que existe,
+     * de que tipo es y su numero. No lo ve; si ninguna de sus herramientas lo
+     * lee, tiene que decirlo en vez de inventar lo que contiene.
+     */
+    private fun notaAdjuntos(numerados: List<Pair<Int, Boolean>>): String? {
+        if (numerados.isEmpty()) return null
+        fun tipo(pdf: Boolean) = if (pdf) "un PDF" else "una imagen"
+        if (numerados.size == 1) {
+            val (n, pdf) = numerados[0]
+            return "[El usuario adjuntó ${tipo(pdf)} (adjunto #$n). No lo ves: solo una herramienta que lea archivos " +
+                "adjuntos puede usarlo; si no tienes una que aplique, dile que no puedes revisarlo.]"
+        }
+        val lista = numerados.joinToString(", ") { (n, pdf) -> "#$n ${if (pdf) "PDF" else "imagen"}" }
+        return "[El usuario adjuntó ${numerados.size} archivos (adjuntos $lista). No los ves: solo una herramienta que lea " +
+            "archivos adjuntos puede usarlos; si no tienes una que aplique, dile que no puedes revisarlos.]"
+    }
+
+    private fun esPdf(mimeType: String?) = mimeType?.trim()?.lowercase() == MIME_PDF
+
+    /** Como queda en el historial un mensaje sin texto: «[PDF adjunto]» si solo trae PDF. */
+    private fun marcaAdjunto(archivos: List<InputImage>): String =
+        if (archivos.isNotEmpty() && archivos.all { esPdf(it.mimeType) }) MARCA_PDF else MARCA_ADJUNTO
 
     /** Las fotos nuevas al final; solo las ultimas [FotoCliente.MAXIMO]. */
     private fun recordarFotos(
@@ -397,6 +528,14 @@ open class AgentTurnService(
         const val ESCALADO_LIMITE = "AI_LIMIT"
         const val AVISO_LIMITE_INTERNO =
             "La empresa ya usó los mensajes de IA de su plan este mes. Para seguir usando el asistente, contacta a Stackline."
+
+        /** Como queda en el historial un mensaje que solo trae una imagen adjunta. */
+        const val MARCA_ADJUNTO = "[Imagen adjunta]"
+
+        /** Lo mismo cuando lo adjunto es un PDF (una factura electronica). */
+        const val MARCA_PDF = "[PDF adjunto]"
+
+        private const val MIME_PDF = "application/pdf"
 
         /** Como queda la lectura de fotos en `agent_runs.tools_called`. */
         const val HERRAMIENTA_LECTURA = "vision.lectura"

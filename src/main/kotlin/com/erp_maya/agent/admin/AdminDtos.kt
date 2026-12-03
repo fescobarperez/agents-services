@@ -140,6 +140,11 @@ data class ChannelView(
     val tenantAgentId: Long?,
     /** Nombre visible (los widgets web lo tienen; los demas, nulo). */
     val name: String? = null,
+    /**
+     * WhatsApp: el agente que atiende al personal de la empresa (fase 4b de
+     * insumos). Nulo = el personal se atiende como cliente.
+     */
+    val staffTenantAgentId: Long? = null,
 )
 
 /**

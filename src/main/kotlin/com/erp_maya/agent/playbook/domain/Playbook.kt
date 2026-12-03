@@ -270,6 +270,29 @@ data class Mensajes(
     @JsonProperty("recordatorio_cita") val recordatorioCita: PlantillaRecordatorio = PlantillaRecordatorio(),
     /** Recordatorio de control (Stackline Salud): cómo sigue el paciente y la oferta de agendar. */
     @JsonProperty("recordatorio_control") val recordatorioControl: PlantillaControl = PlantillaControl(),
+    /** Resumen diario de alertas de inventario al personal (fase 4b de insumos). */
+    @JsonProperty("aviso_inventario") val avisoInventario: PlantillaAvisoInventario = PlantillaAvisoInventario(),
+)
+
+/**
+ * Resumen de alertas de inventario que el ERP manda al personal por WhatsApp.
+ * Variables: {nombre} (primer nombre), {clinica}, {fecha} («martes 1 de
+ * diciembre»), {resumen} («2 lotes vencidos y 3 insumos bajo el mínimo»),
+ * {detalle} (las primeras alertas, una por línea) y {enlace} (al centro de
+ * alertas del ERP, si la empresa tiene la URL configurada).
+ *
+ * Si la persona contesta, TINO la reconoce por su número (si el canal tiene
+ * agente del personal) y la atiende con sus permisos.
+ */
+@Serdeable
+data class PlantillaAvisoInventario(
+    val texto: String = "Hola {nombre}, este es el resumen de inventario de {clinica} para hoy, {fecha}: {resumen}.\n\n" +
+        "{detalle}\n\n{enlace}Si quieres, pregúntame aquí por las existencias, los lotes o qué reponer.",
+    /**
+     * Plantilla aprobada en Meta para fuera de la ventana de 24 h; null = no
+     * hay. `variables` en orden, con las claves de arriba; sin botones.
+     */
+    @Nullable val plantilla: PlantillaMeta? = null,
 )
 
 /**

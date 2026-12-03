@@ -6,6 +6,7 @@ import com.erp_maya.agent.tools.domain.ToolDefinition
 import com.erp_maya.agent.model.domain.ToolSchema
 import com.erp_maya.agent.model.domain.ToolSchemaParam
 import com.erp_maya.agent.tools.domain.ToolParameter
+import com.erp_maya.agent.tools.domain.WriteSpec
 import jakarta.inject.Singleton
 
 /**
@@ -377,6 +378,129 @@ class ToolCatalog {
                 ToolParameter("telefono", "string", false, "Telefono del paciente (solo chat web; en WhatsApp se ignora)"),
             ),
         ),
+        // ── Insumos e inventario (personal de la clinica) ────────────────
+        // Solo leen. Quien las usa se concede en la consola; los pacientes de
+        // un lote los entrega el ERP solo si el token tiene clinical_record.
+        ToolDefinition(
+            name = "insumos.stock",
+            mode = ToolMode.READ,
+            description = "Existencia de un insumo o producto por sucursal, consultorio y lote, con su vencimiento. " +
+                "Busca por nombre o SKU (query) o por productId. 'disponible' es lo que se puede usar; lo vencido o en " +
+                "cuarentena sale aparte en 'noDisponible' y nunca se ofrece.",
+            parameters = listOf(
+                ToolParameter("query", "string", false, "Nombre o SKU del insumo, p. ej. 'jeringa 5 ml'"),
+                ToolParameter("productId", "integer", false, "Id del producto, si ya lo tienes"),
+            ),
+        ),
+        ToolDefinition(
+            name = "insumos.por_vencer",
+            mode = ToolMode.READ,
+            description = "Lotes con existencia vencidos o por vencer, con su sucursal y consultorio. Sin dias usa la " +
+                "anticipacion que configuro la clinica en sus alertas; con dias, los que vencen en esos dias o menos.",
+            parameters = listOf(
+                ToolParameter("dias", "integer", false, "Dias de anticipacion, solo si el usuario los pide (p. ej. 30)"),
+                ToolParameter("query", "string", false, "Filtra por nombre, SKU o codigo de lote"),
+            ),
+        ),
+        ToolDefinition(
+            name = "insumos.trazabilidad",
+            mode = ToolMode.READ,
+            description = "Trazabilidad de un lote por su codigo: producto, vencimiento, lo que queda, sus entradas y " +
+                "salidas y a que pacientes se aplico, si el usuario tiene permiso de expediente clinico (si no, " +
+                "'pacientes' viene vacio con una nota: dilo, no lo supongas).",
+            parameters = listOf(
+                ToolParameter("lote", "string", true, "Codigo del lote tal como aparece en la caja o el frasco"),
+                ToolParameter("productId", "integer", false, "Id del producto, si el codigo se repite entre productos"),
+            ),
+        ),
+        ToolDefinition(
+            name = "insumos.sugerir_compra",
+            mode = ToolMode.READ,
+            description = "Que insumos reponer: los que estan bajo el minimo o en el punto de reorden en cada sucursal y " +
+                "consultorio, cuanto pedir, cuanto se uso en los ultimos dias y para cuantos dias alcanza. No crea ninguna orden.",
+            parameters = listOf(
+                ToolParameter("dias", "integer", false, "Dias de consumo a considerar (por defecto 30)"),
+                ToolParameter("query", "string", false, "Filtra por nombre o SKU"),
+            ),
+        ),
+        ToolDefinition(
+            name = "insumos.consumo_preview",
+            mode = ToolMode.READ,
+            description = "Arma, SIN guardar nada, el registro de insumos usados en una cita: de que lote saldria cada uno " +
+                "(el que vence primero), lo disponible, el precio que se cobra y el costo. Muestraselo al usuario y pidele " +
+                "confirmacion; despues usa insumos.consumo con EXACTAMENTE los mismos argumentos. Identifica la cita con " +
+                "citaId o con el nombre del paciente (cita atendida hoy). Los productId salen de insumos.stock.",
+            parameters = listOf(
+                ToolParameter("citaId", "integer", false, "Id de la cita, si lo sabes"),
+                ToolParameter("paciente", "string", false, "Nombre del paciente con cita atendida hoy, si no tienes citaId"),
+                ToolParameter("insumos", "array", true, "Insumos con productId y cantidad, p. ej. [{productId: 5, cantidad: 2}]"),
+            ),
+        ),
+        ToolDefinition(
+            name = "insumos.consumo",
+            mode = ToolMode.WRITE,
+            description = "Agrega a la lista de insumos de la cita lo que mostraste con insumos.consumo_preview, con los mismos " +
+                "argumentos, solo despues de que el usuario confirme en su mensaje. No cierra la lista: la existencia sale " +
+                "cuando alguien la cierra en el ERP. Cada insumo registrado se cobra al facturar.",
+            parameters = listOf(
+                ToolParameter("citaId", "integer", false, "El mismo de la previsualizacion"),
+                ToolParameter("paciente", "string", false, "El mismo de la previsualizacion"),
+                ToolParameter("insumos", "array", true, "Los mismos de la previsualizacion"),
+            ),
+            // El monto es el costo al promedio: el tope que se ponga en la consola limita
+            // cuanto puede registrar TINO sin que lo haga una persona.
+            write = WriteSpec(previewTool = "insumos.consumo_preview", amountKey = "costo"),
+        ),
+        ToolDefinition(
+            name = "compras.leer_factura",
+            mode = ToolMode.READ,
+            description = "Lee la factura de COMPRA (foto o PDF) que el usuario adjunto en el chat y la deja en revision en " +
+                "el panel, SIN registrar nada: proveedor (lo reconoce por NIT o lo propone nuevo), cada renglon con el " +
+                "producto del inventario que le corresponde (o propone crearlo), impuestos y total calculados por el ERP. " +
+                "Usala cuando el usuario adjunte una factura o te pida registrar una compra con su foto o PDF. Despues resume " +
+                "lo leido, señala lo dudoso y pregunta si la registras.",
+            parameters = listOf(
+                ToolParameter("adjunto", "integer", false, "Numero del adjunto (#n); sin el, el ultimo archivo adjunto"),
+                ToolParameter("nota", "string", false, "Lo que el usuario dijo de la factura, si ayuda a leerla"),
+            ),
+        ),
+        ToolDefinition(
+            name = "compras.ajustar",
+            mode = ToolMode.READ,
+            description = "Corrige la compra en revision con lo que diga el usuario, sin registrarla, y actualiza el panel. " +
+                "Por renglon (linea = numero de la lista): producto_id para asignarle un producto existente (de los " +
+                "candidatos o de productos.search), crear_producto con el nombre para darlo de alta, omitir=true para que " +
+                "no entre a bodega, cantidad, precio_unitario, lote y vence. De la factura: proveedor (proveedor_id, o " +
+                "nombre y NIT si es nuevo), documento, autorizacion, fecha, vencimiento y sucursal_id.",
+            parameters = listOf(
+                ToolParameter("linea", "integer", false, "Numero del renglon a corregir (1 = el primero)"),
+                ToolParameter("producto_id", "integer", false, "Producto existente para ese renglon"),
+                ToolParameter("crear_producto", "string", false, "Nombre del producto nuevo para ese renglon"),
+                ToolParameter("omitir", "boolean", false, "true: el renglon no entra a inventario"),
+                ToolParameter("cantidad", "number", false, "Cantidad del renglon"),
+                ToolParameter("precio_unitario", "number", false, "Precio unitario tal como viene en la factura"),
+                ToolParameter("lote", "string", false, "Lote del renglon"),
+                ToolParameter("vence", "string", false, "Vencimiento del lote, AAAA-MM-DD"),
+                ToolParameter("proveedor_id", "integer", false, "Proveedor existente"),
+                ToolParameter("proveedor_nombre", "string", false, "Nombre del proveedor (nuevo o para buscarlo)"),
+                ToolParameter("proveedor_nit", "string", false, "NIT del proveedor nuevo"),
+                ToolParameter("documento", "string", false, "Serie-numero de la factura"),
+                ToolParameter("autorizacion", "string", false, "Numero de autorizacion FEL"),
+                ToolParameter("fecha", "string", false, "Fecha de la factura, AAAA-MM-DD"),
+                ToolParameter("vencimiento", "string", false, "Fecha de pago, AAAA-MM-DD"),
+                ToolParameter("sucursal_id", "integer", false, "Sucursal a la que entra la mercaderia"),
+            ),
+        ),
+        ToolDefinition(
+            name = "compras.registrar",
+            mode = ToolMode.WRITE,
+            description = "Registra en el ERP la compra en revision tal como se mostro: da de alta el proveedor y los " +
+                "productos nuevos, ingresa la mercaderia a bodega (costo y lotes) y crea la cuenta por pagar. Solo despues " +
+                "de que el usuario confirme en su mensaje y en un turno posterior a la vista previa. No lleva argumentos.",
+            // El monto es el total de la factura segun el ERP: el tope que se ponga en la
+            // consola limita cuanto puede registrar TINO sin que lo haga una persona.
+            write = WriteSpec(previewTool = "compras.leer_factura", amountKey = "total"),
+        ),
         ToolDefinition(
             name = "empresa.get",
             mode = ToolMode.READ,
@@ -401,6 +525,7 @@ class ToolCatalog {
                 ToolParameter("lines", "array", true, "Lineas con productId y quantity"),
                 ToolParameter("total", "number", true, "Total confirmado, debe coincidir con el preview"),
             ),
+            write = WriteSpec(previewTool = "cotizaciones.preview", amountKey = "total", amountInCall = true, companyLimit = true),
         ),
 
         // ── planificador por presupuesto (canal planner) ──
@@ -491,6 +616,9 @@ class ToolCatalog {
     private val porNombre = todas.associateBy { it.name }
 
     fun byName(name: String): ToolDefinition? = porNombre[name]
+
+    /** La escritura que se previsualiza con esta herramienta, si alguna. */
+    fun writeForPreview(previewTool: String): ToolDefinition? = todas.firstOrNull { it.write?.previewTool == previewTool }
 
     /** Todas las herramientas que el codigo sabe ejecutar (la consola elige cuales concede). */
     fun all(): List<ToolDefinition> = todas

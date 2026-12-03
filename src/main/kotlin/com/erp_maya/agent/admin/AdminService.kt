@@ -451,7 +451,7 @@ open class AdminService(
 
     private companion object {
         private val log = LoggerFactory.getLogger(AdminService::class.java)
-        val CACHES = listOf("execution-context", "agent-definitions", "ai-providers")
+        val CACHES = listOf("execution-context", "execution-context-personal", "agent-definitions", "ai-providers")
         /** Codigo reservado de la identidad de Tino en ai_prompt_versions. */
         const val IDENTITY_CODE = "_tino"
         /** Tipos que el codigo invoca por nombre (resumen de conversaciones). */

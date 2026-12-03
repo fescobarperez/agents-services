@@ -38,14 +38,15 @@ open class ExecutionContextRepository(
      * ambiguedad o si ya venia con la empresa resuelta.
      */
     @ReadOnly
-    open fun resolve(accountRef: String, tenantId: Long?): List<ExecutionContext> {
+    open fun resolve(accountRef: String, tenantId: Long?, audiencia: String = AUDIENCIA_CLIENTE): List<ExecutionContext> {
         // Las herramientas se cargan DESPUES de agotar este ResultSet: abrir un
         // segundo statement sobre la misma conexion mientras se itera el
         // primero es justo el tipo de detalle que funciona hasta que un dia no.
         val parciales = jdbc.prepareStatement(SQL) { stmt ->
             stmt.setObject(1, tenantId, Types.BIGINT)
             stmt.setObject(2, tenantId, Types.BIGINT)
-            stmt.setString(3, accountRef)
+            stmt.setString(3, audiencia)
+            stmt.setString(4, accountRef)
             val rs = stmt.executeQuery()
             val filas = mutableListOf<ExecutionContext>()
             while (rs.next()) filas += leer(rs)
@@ -174,7 +175,12 @@ open class ExecutionContextRepository(
         // turno: se cae a las capacidades minimas, que es lo que todo canal sabe.
         else runCatching { json.readValue(raw, Capabilities::class.java) }.getOrNull() ?: Capabilities()
 
-    private companion object {
+    companion object {
+        /** La asignacion de siempre: los clientes que escriben al canal. */
+        const val AUDIENCIA_CLIENTE = "cliente"
+        /** El personal de la empresa (por WhatsApp, reconocido por su numero en el ERP). */
+        const val AUDIENCIA_PERSONAL = "personal"
+
         /**
          * La vigencia usa `coalesce(valid_to, 'infinity')` para que una
          * asignacion sin fecha de fin siga viva sin necesitar un OR.
@@ -223,6 +229,8 @@ open class ExecutionContextRepository(
                   AND now() >= ca.valid_from
                   AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
                   AND (?::bigint IS NULL OR ca.tenant_id = ?::bigint)
+                  -- A quien atiende la asignacion: clientes o el personal de la empresa.
+                  AND ca.audience = ?
             -- El agente de la empresa (si la asignacion lo tiene) manda sobre el
             -- tipo: lo nulo hereda. Uno apagado o archivado no atiende.
             LEFT JOIN tenant_agents ta ON ta.id = ca.tenant_agent_id

@@ -47,30 +47,47 @@ data class WriteContext(
  * de emitir un documento que el cliente nunca acepto:
  *
  *  1. el agente tiene concedida la herramienta;
- *  2. hubo un preview, en un turno anterior, con el mismo total y los mismos
+ *  2. hubo un preview, en un turno anterior, con el mismo monto y los mismos
  *     argumentos;
  *  3. el cliente confirmo de forma explicita;
  *  4. el monto cabe en el tope, y existe un tope.
+ *
+ * Es generica: cada escritura declara en el catalogo su previsualizacion y su
+ * monto ([com.erp_maya.agent.tools.domain.WriteSpec]); el modo, la
+ * autoaprobacion y el tope salen del permiso que se concedio en la consola.
+ * Una herramienta que el catalogo declara de escritura pasa siempre por aqui,
+ * aunque se haya concedido como lectura.
  *
  * Falla cerrado: ante cualquier duda escala en vez de ejecutar. Una emision de
  * mas cuesta una nota de credito y la confianza del cliente; un escalamiento
  * de mas cuesta un minuto de una persona.
  */
 @Singleton
-class WriteGate {
+class WriteGate(private val catalogo: ToolCatalog = ToolCatalog()) {
 
     fun evaluate(contexto: ExecutionContext, call: ToolCall, turno: WriteContext): GateDecision {
         val grant = contexto.toolFor(call.name)
             ?: return escalar(GateDecision.Reason.NOT_GRANTED, "El agente no tiene concedida '${call.name}'")
 
+        val definicion = catalogo.byName(call.name)
         // Las lecturas no pasan por aqui; si llegan, se dejan pasar sin mas.
-        if (grant.mode != ToolMode.WRITE) return GateDecision.Allow
+        if (grant.mode != ToolMode.WRITE && definicion?.mode != ToolMode.WRITE) return GateDecision.Allow
 
-        val total = call.decimalArg("total")
-            ?: return escalar(GateDecision.Reason.NO_PREVIEW, "La escritura no declara total")
+        // Una escritura sin previsualizacion declarada no se puede proteger.
+        val spec = definicion?.write
+            ?: return escalar(GateDecision.Reason.NO_PREVIEW, "'${call.name}' no declara como se previsualiza")
 
         // 1. Tiene que haber un preview previo para esta misma herramienta.
         val pendiente = turno.pending
+        val total = if (spec.amountInCall) {
+            call.decimalArg(spec.amountKey)
+                ?: return escalar(GateDecision.Reason.NO_PREVIEW, "La escritura no declara ${spec.amountKey}")
+        } else {
+            pendiente?.total
+                ?: return escalar(GateDecision.Reason.NO_PREVIEW, "No se mostro la previsualizacion antes de registrar")
+        }
+
+        pendiente
             ?: return escalar(GateDecision.Reason.NO_PREVIEW, "No se mostro la previsualizacion antes de emitir")
         if (pendiente.tool != call.name) {
             return escalar(GateDecision.Reason.NO_PREVIEW, "La previsualizacion era de otra operacion")
@@ -104,7 +121,7 @@ class WriteGate {
 
         // 5. El monto cabe en el tope. Sin tope definido NO se ejecuta: que
         //    nadie lo haya configurado no es permiso ilimitado.
-        val tope = contexto.limitFor(grant)
+        val tope = (if (spec.companyLimit) contexto.limitFor(grant) else grant.maxAmount)
             ?: return escalar(
                 GateDecision.Reason.NO_LIMIT_SET,
                 "No hay tope configurado para '${call.name}' ni para la empresa",
@@ -117,22 +134,44 @@ class WriteGate {
     }
 
     /**
-     * Huella de los argumentos que definen la operacion, sin el total —que se
+     * Huella de los argumentos que definen la operacion, sin el monto —que se
      * compara aparte— para que el mensaje del rechazo pueda ser especifico.
+     * Canonica: el orden de las claves y la forma de los numeros (2 o 2.0) no
+     * cambian la operacion.
      */
     fun hashDe(call: ToolCall): String {
-        val normalizado = call.arguments
-            .filterKeys { it != "total" }
-            .toSortedMap()
-            .entries
-            .joinToString("|") { "${it.key}=${it.value}" }
+        val monto = catalogo.byName(call.name)?.write?.amountKey ?: "total"
+        val normalizado = canonico(call.arguments.filterKeys { it != monto })
         val digest = MessageDigest.getInstance("SHA-256").digest(normalizado.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    private fun canonico(v: Any?): String = when (v) {
+        null -> "null"
+        is Map<*, *> -> v.entries.sortedBy { it.key.toString() }.joinToString(",", "{", "}") { "${it.key}=${canonico(it.value)}" }
+        is Iterable<*> -> v.joinToString(",", "[", "]") { canonico(it) }
+        is Number -> runCatching { BigDecimal(v.toString()).stripTrailingZeros().toPlainString() }.getOrElse { v.toString() }
+        else -> v.toString()
     }
 
     /** Crea el pendiente que la compuerta exigira en el turno siguiente. */
     fun pendingFrom(tool: String, total: BigDecimal, turno: Int, call: ToolCall) =
         PendingWrite(tool = tool, total = total, previewTurn = turno, argsHash = hashDe(call))
+
+    /**
+     * El pendiente tras mostrar `equivalente` (la escritura tal como se
+     * ejecutaria) con ese total. Volver a mostrar exactamente lo mismo —el
+     * modelo suele hacerlo al oir el «si»— no borra que el usuario ya lo vio en
+     * un turno anterior; si algo cambio, cuenta como nuevo y hay que mostrarlo
+     * otra vez.
+     */
+    fun previsualizado(actual: PendingWrite?, equivalente: ToolCall, total: BigDecimal, turno: Int): PendingWrite {
+        val nuevo = pendingFrom(equivalente.name, total, turno, equivalente)
+        if (actual != null && actual.tool == nuevo.tool && actual.argsHash == nuevo.argsHash &&
+            actual.total.compareTo(nuevo.total) == 0
+        ) return actual
+        return nuevo
+    }
 
     private fun escalar(reason: GateDecision.Reason, mensaje: String) = GateDecision.Escalate(reason, mensaje)
 }

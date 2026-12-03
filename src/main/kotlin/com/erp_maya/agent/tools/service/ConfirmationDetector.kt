@@ -69,7 +69,7 @@ class ConfirmationDetector {
             "si", "sii", "sip", "simon", "ok", "okay", "okey", "oki", "dale", "listo", "confirmo", "confirmado",
             "acuerdo", "adelante", "correcto", "claro", "perfecto", "bien", "procede", "va", "sale", "vale",
             "emitela", "enviala", "envialo", "enviasela", "enviaselo", "mandala", "mandalo", "mandasela",
-            "mandaselo", "hazlo",
+            "mandaselo", "hazlo", "registrala", "registralo", "guardala", "guardalo",
         )
 
         /** Palabras que aprueban algo que el cliente ya vio. */
@@ -98,6 +98,8 @@ class ConfirmationDetector {
             "emitir", "procedemos", "proceder", "proceda",
             // destino
             "agente", "asesor", "vendedor", "ventas", "revision", "cotizacion",
+            // registrar una compra
+            "registra", "registrar", "registrarla", "registrarlo", "guarda", "guardar", "compra", "factura",
         )
     }
 }
