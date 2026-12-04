@@ -55,7 +55,7 @@
       renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Intenta de nuevo.',
       pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}', pillReview: 'un asesor confirma el precio',
       backChip: 'Volver al presupuesto: {c} ({t})', closerChip: 'Acercarte al presupuesto: {c} ({t})',
-      seeRender: 'Ver render', retry: 'Reintentar',
+      seeRender: 'Ver render', retry: 'Reintentar', anotherRender: 'Otra imagen',
       illustrative: 'Render ilustrativo', renderAlt: 'Render ilustrativo de tu propuesta',
       renderNone: 'Ya usaste los {n} renders de este diseño. Puedes seguir ajustando tu propuesta; un asesor ve los cambios.',
       loadingProducts: 'Cargando productos…', noProducts: 'Por ahora no hay productos en esta categoría.',
@@ -102,7 +102,7 @@
       renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Please try again.',
       pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget', pillReview: 'an advisor confirms the price',
       backChip: 'Back to budget: {c} ({t})', closerChip: 'Closer to budget: {c} ({t})',
-      seeRender: 'See render', retry: 'Retry',
+      seeRender: 'See render', retry: 'Retry', anotherRender: 'Another image',
       illustrative: 'Illustrative render', renderAlt: 'Illustrative render of your proposal',
       renderNone: 'You used the {n} renders for this design. You can keep adjusting your proposal; an advisor sees the changes.',
       loadingProducts: 'Loading products…', noProducts: 'There are no products in this category yet.',
@@ -528,6 +528,13 @@
     '.rbtn.done{border-color:var(--line);color:var(--muted)}',
     '.render .rbtn{background:var(--c);border-color:var(--c);color:var(--on);padding:8px 18px;font-size:14px;margin-top:12px}',
     '.render .ract{position:absolute;left:14px;bottom:14px}.render .ract .rbtn{margin-top:0;box-shadow:0 2px 8px rgba(0,0,0,.18)}',
+    // Con chat, el botón del render va debajo de donde se escribe: a la vista, a todo lo ancho.
+    '.rver{display:flex}.rver:empty{display:none}',
+    '.rver .rbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--c);border-color:var(--c);color:var(--on);padding:10px 18px;font-size:14px}',
+    '.rver .rbtn svg{width:18px;height:18px;flex:none}.rver .rbtn:disabled{opacity:.55;cursor:default}',
+    '.center.con-render .rver .rbtn{box-shadow:0 2px 10px rgba(31,27,23,.14)}',
+    // Con render listo, «Otra imagen» va encima de la etiqueta «Imagen ilustrativa».
+    '.render .ract.otra{bottom:50px}',
     // Primer paso: cómo quiere planificar. Mismo alto que el planificador: la página no salta al elegir.
     '.start,.step{min-height:690px;padding:40px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center}',
     '.start h3,.step h3{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25}',
@@ -840,6 +847,11 @@
       ask.appendChild(ui.input);
       ask.appendChild(ui.send);
       chat.appendChild(ask);
+      // «Ver render» / «Otra imagen» debajo de donde se escribe (lo pinta pintarRender).
+      if (ui.render) {
+        ui.rver = el('div', 'rver');
+        chat.appendChild(ui.rver);
+      }
     } else {
       // Sin chat, las medidas (o la cantidad) del producto elegido se escriben
       // aquí y arman la propuesta. Con chat se dicen en la conversación.
@@ -1258,6 +1270,13 @@
     ui.render.className = 'render' + (r && r.status === 'ready' && r.url ? '' : ' empty');
     ui.render.appendChild(ui.pill);
     ui.render.appendChild(ui.capa);
+    var ver = o ? botonVerRender(o) : null;
+    // Con chat, el botón va debajo de donde se escribe (ahí se ve); sin chat, en el render.
+    if (ui.rver) {
+      ui.rver.textContent = '';
+      if (ver) ui.rver.appendChild(ver);
+      ver = null;
+    }
     if (r && r.status === 'ready' && r.url) {
       var img = el('img');
       img.src = url(r.url);
@@ -1265,9 +1284,9 @@
       ui.render.appendChild(img);
       ampliable(img, T.optionLabel + ' · ' + o.title);
       ui.render.appendChild(el('span', 'tag', T.illustrative));
+      if (ver) { var acc1 = el('div', 'ract otra'); acc1.appendChild(ver); ui.render.appendChild(acc1); }
       return;
     }
-    var ver = o ? botonVerRender(o) : null;
     // La foto de su espacio (la subió o la arrastró aquí): se ve en el escenario hasta que haya render.
     if (estado.photo) {
       ui.render.className = 'render';
@@ -1316,12 +1335,21 @@
     ui.render.appendChild(caja);
   }
 
-  /** «Ver render» (o «Reintentar» si falló) de la propuesta activa; nada si ya está, va en camino o no quedan. */
+  /**
+   * «Ver render» de la propuesta activa, «Reintentar» si falló u «Otra imagen»
+   * si ya tiene uno (p. ej. para verla sobre la foto que subió después); nada
+   * si va uno en camino o ya no quedan.
+   */
   function botonVerRender(o) {
     var r = o.render, u = estado.renders || {};
-    if (r && (r.status === 'ready' || r.status === 'pending')) return null;
+    if (r && r.status === 'pending') return null;
     if ((u.max || 0) - (u.used || 0) <= 0) return null;
-    var b = boton('rbtn', r && r.status === 'failed' ? T.retry : T.seeRender, function () { pedirRender(o.letter); });
+    var texto = !r ? T.seeRender : r.status === 'failed' ? T.retry : T.anotherRender;
+    var b = boton('rbtn', texto, function () { pedirRender(o.letter); });
+    if (ui.rver) {
+      b.innerHTML = ICONOS.image;
+      b.appendChild(el('span', null, texto));
+    }
     b.disabled = ocupado;
     return b;
   }

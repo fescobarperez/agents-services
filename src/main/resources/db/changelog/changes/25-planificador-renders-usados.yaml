@@ -1,0 +1,25 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Renders por diseño, no por opcion: el visitante puede pedir otra imagen
+  # de la misma propuesta (p. ej. despues de subir la foto de su espacio o
+  # de pedir un cambio de material). El tope (`imagenes.renders_max`) cuenta
+  # cada render pedido; uno que falla se descuenta.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 250-planner-sessions-renders-usados
+      author: stackline
+      comment: Renders pedidos en el diseño (los fallidos se descuentan).
+      changes:
+        - addColumn:
+            tableName: planner_sessions
+            columns:
+              - column: { name: renders_used, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # Hasta hoy, un render por opcion: los que estan en camino o listos.
+        - sql:
+            sql: |
+              UPDATE planner_sessions s SET renders_used = (
+                SELECT count(*) FROM planner_options o
+                WHERE o.session_id = s.id AND o.render_status IN ('pending', 'ready')
+              );
+      rollback:
+        - dropColumn: { tableName: planner_sessions, columnName: renders_used }

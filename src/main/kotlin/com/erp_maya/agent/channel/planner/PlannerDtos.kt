@@ -43,6 +43,8 @@ data class PlannerOptionIn(
     @Nullable val preset: String? = null,
     @Nullable val quantity: BigDecimal? = null,
     @Nullable val title: String? = null,
+    /** Cambios que pidio y la plantilla no tiene (p. ej. «techo de shingle»): sin precio, se suman a los de `from`. */
+    @Nullable val requests: List<String>? = null,
 )
 
 /** Un mensaje del visitante. `id` lo genera el widget (aleatorio): un reintento no corre dos turnos. */

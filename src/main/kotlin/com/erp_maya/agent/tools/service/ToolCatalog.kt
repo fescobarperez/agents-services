@@ -581,6 +581,9 @@ class ToolCatalog {
                 ToolParameter("paquete", "string", false, "Code del paquete (p. ej. premium); vacio lo quita"),
                 ToolParameter("cantidad", "number", false, "Cuantas unidades iguales (por defecto 1)"),
                 ToolParameter("titulo", "string", false, "Titulo corto de la opcion, si el de por defecto no la describe bien"),
+                ToolParameter("cambios", "string", false, "Cambios que pide y que la plantilla no tiene (o el producto no tiene " +
+                    "plantilla), p. ej. 'techo de shingle café'; varios separados por ';'. Se suman a los de la opcion de origen, " +
+                    "se dibujan en el render y no cambian el total: su precio lo confirma un asesor"),
             ),
         ),
         ToolDefinition(
@@ -593,7 +596,8 @@ class ToolCatalog {
             name = "planificador.render",
             mode = ToolMode.READ,
             description = "Pide el render (imagen ilustrativa) de una opcion cuando el visitante lo pide en el chat; " +
-                "es lo mismo que el boton «Ver render». Hay un tope por diseño: no lo uses sin que lo pida. Llega en unos segundos.",
+                "es lo mismo que el boton «Ver render». Si la opcion ya tiene render, hace otra imagen (p. ej. ya sobre la foto de su espacio). " +
+                "Cada render cuenta contra el tope del diseño: no lo uses sin que lo pida. Llega en unos segundos.",
             parameters = listOf(ToolParameter("letra", "string", true, "Letra de la opcion (la activa, si no dice otra)")),
         ),
         ToolDefinition(

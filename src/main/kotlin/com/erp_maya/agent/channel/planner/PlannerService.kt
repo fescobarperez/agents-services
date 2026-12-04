@@ -273,7 +273,7 @@ open class PlannerService(
         val (opcion, letra) = try {
             val producto = conErp { catalogo.producto(w.tenantId, tipo.productId) }
             val unidad = (producto.product.unit ?: tipo.unit).takeIf { producto.template == null }
-            val cambios = OptionChanges(body.params, body.choices, body.preset, body.quantity)
+            val cambios = OptionChanges(body.params, body.choices, body.preset, body.quantity, body.requests)
             val spec = PlannerSpecs.combinar(
                 tipo.productId, producto.template, padre?.takeIf { it.projectType == tipo.code }?.spec, cambios,
                 porArea = PlannerSpecs.porArea(unidad),
@@ -324,7 +324,7 @@ open class PlannerService(
             notes = s.notes.map { (k, v) -> PlannerNoteView(k, v) },
             activeOption = s.activeLetter,
             maxOptions = w.maxOptions,
-            renders = PlannerRendersView(opciones.count { it.renderStatus == RENDER_EN_CAMINO || it.renderStatus == RENDER_LISTO }, limiteRenders(w)),
+            renders = PlannerRendersView(s.rendersUsed, limiteRenders(w)),
             // Vencida en web_media, ya no se muestra (y el render sale sin foto).
             photo = foto?.let { PlannerPhotoView(ruta(w.publicKey, it.id), it.fileName) },
             contact = contacto(w, s, opciones),
@@ -374,13 +374,15 @@ open class PlannerService(
     }
 
     /**
-     * Reserva el render de la opcion y lo deja en la cola de renders. Misma regla
+     * Reserva un render de la opcion y lo deja en la cola de renders. Misma regla
      * que el render de la cotizacion: `imagenes.generar_renders` y modelo de
      * imagenes del agente; tope `imagenes.renders_max` por diseño (los fallidos no
-     * cuentan). Si la opcion ya tiene uno en camino o listo, no hace nada.
+     * cuentan). Si la opcion ya tiene uno listo, hace otra imagen (p. ej. ya con
+     * la foto de su espacio o con un cambio pedido). Devuelve el numero de render,
+     * o null si ya va uno en camino para esa opcion (no se pide otro).
      * `ip` null = lo pide el agente (el visitante ya paso por el chat).
      */
-    open fun pedirRender(w: PlannerWidget, s: PlannerSessionRow, letra: String, ip: String?) {
+    open fun pedirRender(w: PlannerWidget, s: PlannerSessionRow, letra: String, ip: String?): Int? {
         val l = letra.trim().uppercase()
         val contexto = runCatching { resolver.resolve(cuenta(w.publicKey), w.tenantId) }.getOrNull()
             ?: throw WebException(409, "RENDERS_OFF", "Este planificador no hace renders en este momento.")
@@ -389,7 +391,7 @@ open class PlannerService(
         if (!imagenes.generarRenders || modelo == null) throw WebException(409, "RENDERS_OFF", "Este planificador no hace renders.")
         val maximo = imagenes.rendersMax.coerceAtLeast(1)
         val o = sesiones.opciones(s.id).firstOrNull { it.letter == l } ?: throw WebException(404, "OPTION", "La opción $l no existe")
-        if (o.renderStatus == RENDER_EN_CAMINO || o.renderStatus == RENDER_LISTO) return
+        if (o.renderStatus == RENDER_EN_CAMINO) return null
         if (sesiones.rendersUsados(s.id) < maximo) {
             ip?.let { del("ip:$it", rendersPorIpDia) }
             del("w:${w.publicKey}", rendersPorWidgetDia)
@@ -397,7 +399,7 @@ open class PlannerService(
         val numero = sesiones.reservarRender(s.id, l, maximo)
         when (numero) {
             PlannerSessionRepository.RESERVA_NO_EXISTE -> throw WebException(404, "OPTION", "La opción $l no existe")
-            PlannerSessionRepository.RESERVA_YA -> return
+            PlannerSessionRepository.RESERVA_YA -> return null
             PlannerSessionRepository.RESERVA_TOPE -> throw WebException(
                 409, "RENDER_LIMIT",
                 "Ya usaste los $maximo renders de este diseño. Puedes seguir ajustando tus opciones; un asesor ve los cambios.",
@@ -422,6 +424,7 @@ open class PlannerService(
             )
             sesiones.asignarTrabajo(s.id, l, trabajo)
             log.info("planificador {}: render de la opción {} encolado ({} de {}, trabajo {})", w.publicKey, l, numero, maximo, trabajo)
+            return numero
         } catch (e: Exception) {
             // No quedo en la cola: no cuenta contra el tope y se puede reintentar.
             sesiones.renderFallido(null, s.id, l)

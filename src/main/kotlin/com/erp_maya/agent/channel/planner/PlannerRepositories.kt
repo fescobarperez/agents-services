@@ -103,7 +103,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         jdbc.prepareStatement(
             """
             SELECT id, channel_id, tenant_id, budget, project_type, notes::text AS notes, active_letter, created_at, expires_at,
-                   photo_media_id
+                   photo_media_id, renders_used
             FROM planner_sessions WHERE id = ? AND channel_id = ? AND expires_at > now()
             """.trimIndent(),
         ) { st ->
@@ -120,6 +120,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
                 createdAt = rs.getTimestamp("created_at").toInstant(),
                 expiresAt = rs.getTimestamp("expires_at").toInstant(),
                 photoMediaId = rs.getString("photo_media_id"),
+                rendersUsed = rs.getInt("renders_used"),
             ))
         }.firstOrNull()
 
@@ -245,19 +246,25 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         if (mediaId != null) evento(sessionId, EV_FOTO, mapOf("media" to mediaId))
     }
 
-    /** Renders de la sesion que cuentan contra el tope: los pedidos y los listos (un fallido no cuenta). */
+    /**
+     * Renders del diseño que cuentan contra el tope: cada uno pedido (tambien
+     * otra imagen de la misma opcion); uno fallido se descuenta.
+     */
     @Transactional(readOnly = true)
     open fun rendersUsados(sessionId: String): Int =
-        jdbc.prepareStatement("SELECT count(*) FROM planner_options WHERE session_id = ? AND render_status IN ('pending', 'ready')") { st ->
+        jdbc.prepareStatement("SELECT renders_used FROM planner_sessions WHERE id = ?") { st ->
             st.setString(1, sessionId)
-            val rs = st.executeQuery(); rs.next(); rs.getInt(1)
+            val rs = st.executeQuery()
+            if (rs.next()) rs.getInt(1) else 0
         }
 
     /**
-     * Reserva el render de una opcion: solo si no tiene uno en camino o listo,
-     * y si la sesion aun no llega al tope. La sesion se bloquea mientras tanto:
-     * dos toques a la vez no pasan el tope. Devuelve el numero de render (1, 2…)
-     * o, si no se puede, [RESERVA_NO_EXISTE], [RESERVA_YA] o [RESERVA_TOPE].
+     * Reserva un render de una opcion si la sesion aun no llega al tope. Si ya
+     * tiene uno listo, es otra imagen de la misma opcion: la anterior se ve
+     * hasta que llegue la nueva. La sesion se bloquea mientras tanto: dos
+     * toques a la vez no pasan el tope. Devuelve el numero de render (1, 2…)
+     * o, si no se puede, [RESERVA_NO_EXISTE], [RESERVA_YA] (va uno en camino)
+     * o [RESERVA_TOPE].
      */
     @Transactional
     open fun reservarRender(sessionId: String, letra: String, maximo: Int): Int {
@@ -269,13 +276,17 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
             val rs = st.executeQuery()
             if (rs.next()) listOf(rs.getString(1)) else emptyList()
         }.firstOrNull() ?: return RESERVA_NO_EXISTE
-        if (estado == "pending" || estado == "ready") return RESERVA_YA
+        if (estado == "pending") return RESERVA_YA
         val usados = rendersUsados(sessionId)
         if (usados >= maximo) return RESERVA_TOPE
+        // La imagen anterior (si hay) se queda: si la nueva falla, vuelve a verse.
         jdbc.prepareStatement(
-            "UPDATE planner_options SET render_status = 'pending', render_job_id = NULL, render_media_id = NULL WHERE session_id = ? AND letter = ?",
+            "UPDATE planner_options SET render_status = 'pending', render_job_id = NULL WHERE session_id = ? AND letter = ?",
         ) { st -> st.setString(1, sessionId); st.setString(2, letra); st.executeUpdate() }
-        evento(sessionId, EV_RENDER, mapOf("letter" to letra, "numero" to usados + 1, "de" to maximo))
+        jdbc.prepareStatement("UPDATE planner_sessions SET renders_used = renders_used + 1 WHERE id = ?") { st ->
+            st.setString(1, sessionId); st.executeUpdate()
+        }
+        evento(sessionId, EV_RENDER, mapOf("letter" to letra, "numero" to usados + 1, "de" to maximo, "otra" to (estado == "ready")))
         return usados + 1
     }
 
@@ -294,17 +305,29 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
             st.setString(1, mediaId); st.setLong(2, jobId); st.executeUpdate()
         } > 0
 
-    /** No se pudo (o no se pudo encolar): queda fallido y no cuenta contra el tope. */
+    /**
+     * No se pudo (o no se pudo encolar): se descuenta del tope. Si la opcion
+     * ya tenia una imagen, vuelve a verse esa; si no, queda fallido.
+     */
     @Transactional
     open fun renderFallido(jobId: Long?, sessionId: String? = null, letra: String? = null) {
-        if (jobId != null) {
-            jdbc.prepareStatement("UPDATE planner_options SET render_status = 'failed' WHERE render_job_id = ?") { st ->
-                st.setLong(1, jobId); st.executeUpdate()
-            }
-        } else if (sessionId != null && letra != null) {
-            jdbc.prepareStatement("UPDATE planner_options SET render_status = 'failed' WHERE session_id = ? AND letter = ?") { st ->
-                st.setString(1, sessionId); st.setString(2, letra); st.executeUpdate()
-            }
+        val donde = when {
+            jobId != null -> "render_job_id = ?"
+            sessionId != null && letra != null -> "session_id = ? AND letter = ?"
+            else -> return
+        }
+        jdbc.prepareStatement(
+            """
+            WITH f AS (
+              UPDATE planner_options SET render_status = CASE WHEN render_media_id IS NULL THEN 'failed' ELSE 'ready' END
+              WHERE $donde AND render_status = 'pending'
+              RETURNING session_id
+            )
+            UPDATE planner_sessions SET renders_used = greatest(renders_used - 1, 0) WHERE id IN (SELECT session_id FROM f)
+            """.trimIndent(),
+        ) { st ->
+            if (jobId != null) st.setLong(1, jobId) else { st.setString(1, sessionId); st.setString(2, letra) }
+            st.executeUpdate()
         }
     }
 

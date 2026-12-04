@@ -19,6 +19,7 @@ import jakarta.inject.Inject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -366,6 +367,90 @@ class PlannerChatFlowTest {
         val prompt = modelo.recibidos.first().messages.joinToString("\n") { it.content.orEmpty() }
         assertTrue(prompt.contains("Renders de este diseño: 0 de 2"), prompt)
         assertTrue(prompt.contains("planificador.render"), prompt)
+    }
+
+    @Test
+    fun `otra imagen de la misma propuesta cuenta contra el tope y si falla vuelve la anterior`() {
+        habilitarRenders(3)
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn())
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        val primera = planner.leer(llave, ORIGEN, s.session).options.single().render!!.url!!
+
+        // Otra imagen (p. ej. ya sobre la foto que subio despues): en camino, y cuenta.
+        val otra = planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        assertEquals("pending", otra.options.single().render?.status)
+        assertEquals(PlannerRendersView(2, 3), otra.renders)
+        renders.procesar()
+        val segunda = planner.leer(llave, ORIGEN, s.session).options.single().render!!
+        assertEquals("ready", segunda.status)
+        assertNotEquals(primera, segunda.url)
+
+        // La tercera falla: vuelve a verse la segunda y no cuenta.
+        modelo.falloRender = "sin saldo"
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        ejecutar("UPDATE render_jobs SET attempts = 5 WHERE status = 'pending' AND account_ref = 'planner:$llave'")
+        renders.procesar()
+        val tras = planner.leer(llave, ORIGEN, s.session)
+        assertEquals("ready", tras.options.single().render?.status)
+        assertEquals(segunda.url, tras.options.single().render?.url)
+        assertEquals(PlannerRendersView(2, 3), tras.renders)
+
+        modelo.falloRender = null
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        assertEquals("RENDER_LIMIT", assertThrows(WebException::class.java) { planner.pedirRender(llave, ORIGEN, ip, s.session, "A") }.code)
+    }
+
+    @Test
+    fun `el agente pide otra imagen de una propuesta que ya tiene render`() {
+        habilitarRenders(3)
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn())
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+
+        modelo.programar(herramienta("planificador.render", "letra" to "A"), texto("Listo, en unos segundos la ves."))
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Solo me gustaría ver cómo queda así"))
+        assertEquals("pending", r.state.options.single().render?.status)
+        assertEquals(PlannerRendersView(2, 3), r.state.renders)
+        val pedido = modelo.recibidos.last().messages.last().content.orEmpty()
+        assertTrue(pedido.contains("render 2 de 3"), pedido)
+
+        // Mientras va en camino, otro pedido no gasta otro y el modelo no puede decir que pidio uno nuevo.
+        modelo.programar(herramienta("planificador.render", "letra" to "A"), texto("Ya viene."))
+        val r2 = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "¿Y otra?"))
+        assertEquals(PlannerRendersView(2, 3), r2.state.renders)
+        val resultado = modelo.recibidos.last().messages.last().content.orEmpty()
+        assertTrue(resultado.contains("ya va uno en camino"), resultado)
+    }
+
+    @Test
+    fun `un material que la plantilla no tiene queda como cambio pedido, sin tocar el total`() {
+        habilitarRenders(2)
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
+        modelo.programar(
+            herramienta("planificador.opcion", "desde" to "A", "cambios" to "techo de shingle café"),
+            texto("Listo, con techo de shingle; un asesor confirma el precio de ese cambio."),
+        )
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "¿Y con techo de shingle café?"))
+        val (a, b) = r.state.options
+        assertEquals("B", r.state.activeOption)
+        assertEquals(a.total, b.total, "el cambio pedido no cambia el total")
+        assertEquals("techo de shingle café", b.details.single { it.kind == PlannerDetail.REQUEST }.value)
+        assertTrue(b.title.contains("techo de shingle café"), b.title)
+        val resultado = modelo.recibidos[1].messages.last().content.orEmpty()
+        assertTrue(resultado.contains("el precio de esos cambios lo confirma un asesor"), resultado)
+        val mensaje = java.net.URLDecoder.decode(r.state.contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8)
+        assertTrue(mensaje.contains("Cambio pedido (precio por confirmar): techo de shingle café"), mensaje)
+
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "B")
+        renders.procesar()
+        val instrucciones = modelo.rendersPedidos.single().second
+        assertTrue(instrucciones.contains("techo de shingle café"), instrucciones)
     }
 
     @Test

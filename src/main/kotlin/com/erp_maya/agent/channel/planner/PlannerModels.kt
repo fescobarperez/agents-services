@@ -56,6 +56,9 @@ data class PlannerWidget(
  * Lo que define una opcion: con esto se vuelve a valorar en el ERP. Con
  * plantilla, `params`/`choices`/`preset` son los de la plantilla; sin ella,
  * `params` solo lleva medidas (alto, ancho, profundidad) para el precio por medida.
+ * `requests`: cambios que pidio el visitante y que la plantilla no tiene (un
+ * material, un acabado): no entran al ERP ni cambian el total; se dibujan en
+ * el render y el asesor confirma su precio.
  */
 @Serdeable
 data class OptionSpec(
@@ -65,11 +68,16 @@ data class OptionSpec(
     val choices: Map<String, String> = emptyMap(),
     @Nullable val preset: String? = null,
     val quantity: BigDecimal = BigDecimal.ONE,
-)
+    @Nullable val requests: List<String>? = null,
+) {
+    /** Los cambios pedidos (vacio si no hay). */
+    fun pedidos(): List<String> = requests.orEmpty()
+}
 
 /**
  * Un punto de «Detalles de tu proyecto». `kind`: size | param | choice |
- * quantity. `changed`: es lo que cambio respecto de la opcion padre.
+ * quantity | request (un cambio pedido, sin precio). `changed`: es lo que
+ * cambio respecto de la opcion padre.
  */
 @Serdeable
 data class PlannerDetail(
@@ -84,6 +92,7 @@ data class PlannerDetail(
         const val PARAM = "param"
         const val CHOICE = "choice"
         const val QUANTITY = "quantity"
+        const val REQUEST = "request"
     }
 }
 
@@ -112,6 +121,8 @@ data class PlannerSessionRow(
     val expiresAt: Instant,
     /** La foto del espacio (web_media), base del render. Opcional. */
     val photoMediaId: String? = null,
+    /** Renders pedidos en el diseño (los fallidos se descuentan): lo que cuenta contra el tope. */
+    val rendersUsed: Int = 0,
 )
 
 data class PlannerOptionRow(

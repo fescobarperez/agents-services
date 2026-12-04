@@ -169,6 +169,10 @@ open class RenderJobConsumer(
         trabajos.fallar(job.id, error)
         runCatching { planificador.renderFallido(job.id) }
             .onFailure { log.warn("no se pudo marcar el render {} como fallido: {}", job.id, it.message) }
+        // En el hilo, para que el agente sepa que no llego (y que no conto contra el tope).
+        runCatching {
+            conversaciones.registrarAviso(job.conversationId, "planner:render-fallido:${job.id}", "[Render ${job.renderNumber} no se pudo generar en el planificador; no cuenta contra el tope]")
+        }.onFailure { log.warn("no se pudo avisar del render {} perdido: {}", job.id, it.message) }
     }
 
     /** Llave del planificador y su sesion si el render es del planificador; null si no. */

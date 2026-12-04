@@ -43,6 +43,14 @@ class PlannerRenderTest {
     }
 
     @Test
+    fun `los cambios pedidos se dibujan aunque la plantilla no los tenga`() {
+        val o = opcion(mapOf("techo" to "dos_aguas")).let { it.copy(spec = it.spec.copy(requests = listOf("techo de shingle café"))) }
+        val t = PlannerRender.instrucciones(tipo, o, pergola(), emptyMap(), conFoto = true)
+        assertTrue(t.contains("Cambios que pidió el cliente (mandan sobre lo anterior; muéstralos así): techo de shingle café."), t)
+        assertFalse(PlannerRender.instrucciones(tipo, opcion(emptyMap()), pergola(), emptyMap(), conFoto = false).contains("Cambios que pidió"))
+    }
+
+    @Test
     fun `cada eleccion usa el texto de render que escribio la empresa`() {
         val p = pergola().let { t ->
             t.copy(options = t.options.map { o ->

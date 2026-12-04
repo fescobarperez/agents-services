@@ -52,3 +52,5 @@ databaseChangeLog:
       file: db/changelog/changes/23-personal-whatsapp.yaml
   - include:
       file: db/changelog/changes/24-planificador-catalogo-chat.yaml
+  - include:
+      file: db/changelog/changes/25-planificador-renders-usados.yaml

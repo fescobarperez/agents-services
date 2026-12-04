@@ -29,6 +29,7 @@ object PlannerRender {
         append("Qué mostrar: ").append(plantilla?.productName ?: tipo.label).append(".\n")
         if (plantilla == null) ficha(tipo.description)?.let { append("Cómo es (ficha del producto): ").append(it).append("\n") }
         elecciones(o, plantilla).takeIf { it.isNotEmpty() }?.let { append("Diseño: ").append(it.joinToString("; ")).append(".\n") }
+        o.spec.pedidos().takeIf { it.isNotEmpty() }?.let { append("Cambios que pidió el cliente (mandan sobre lo anterior; muéstralos así): ").append(it.joinToString("; ")).append(".\n") }
         o.details.firstOrNull { it.kind == PlannerDetail.SIZE }?.let { append("Medidas aproximadas (ancho × fondo × alto): ").append(it.value).append(".\n") }
         o.details.filter { it.kind == PlannerDetail.PARAM }.takeIf { it.isNotEmpty() }?.let { ps ->
             append(ps.joinToString("; ") { "${it.label}: ${it.value}" }).append(".\n")

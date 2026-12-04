@@ -154,6 +154,41 @@ class PlannerSpecsTest {
         assertEquals("5 × 4 m", PlannerSpecs.resumen(d))
     }
 
+    // ── cambios pedidos (lo que la plantilla no tiene) ──────────────────────
+
+    @Test
+    fun `los cambios pedidos se heredan, se suman y no se repiten`() {
+        assertNull(opcionA().requests, "sin cambios pedidos no se guarda la lista")
+        val a = PlannerSpecs.combinar(PRODUCTO_PERGOLA, p, opcionA(), OptionChanges(requests = listOf("  techo de   shingle ", "")))
+        assertEquals(listOf("techo de shingle"), a.pedidos())
+        val b = PlannerSpecs.combinar(PRODUCTO_PERGOLA, p, a, OptionChanges(requests = listOf("Techo de shingle", "vigas color nogal")))
+        assertEquals(listOf("techo de shingle", "vigas color nogal"), b.pedidos())
+        val c = PlannerSpecs.combinar(PRODUCTO_PERGOLA, p, b, OptionChanges(choices = mapOf("luces" to "led")))
+        assertEquals(b.pedidos(), c.pedidos(), "un cambio de la plantilla conserva lo pedido")
+        assertEquals(120, PlannerSpecs.pedidos(listOf("x".repeat(300))).single().length)
+    }
+
+    @Test
+    fun `sin plantilla se aceptan cambios pedidos, hasta cinco`() {
+        val deck = OptionSpec(PlannerFixtures.PRODUCTO_DECK, params = mapOf("ancho" to q("5")), requests = listOf("tablas color gris"))
+        PlannerSpecs.validar(deck, null)
+        assertEquals("requests", error(deck.copy(requests = (1..6).map { "cambio $it" }), null).field)
+    }
+
+    @Test
+    fun `un cambio pedido va en los detalles sin precio y en el titulo`() {
+        val conCambio = PlannerSpecs.combinar(PRODUCTO_PERGOLA, p, opcionA(), OptionChanges(requests = listOf("techo de shingle")))
+        val d = PlannerSpecs.detalles(conCambio, p, PlannerSpecs.detalles(opcionA(), p, null))
+        val pedido = d.single { it.kind == PlannerDetail.REQUEST }
+        assertEquals("Cambio pedido (precio por confirmar)", pedido.label)
+        assertEquals("techo de shingle", pedido.value)
+        assertTrue(pedido.changed, "es lo nuevo respecto del padre")
+        val sinPlantilla = PlannerSpecs.detalles(
+            OptionSpec(1, params = mapOf("ancho" to q("5"), "profundidad" to q("2")), requests = listOf("techo de shingle")), null, null,
+        )
+        assertEquals("Pérgola · techo de shingle", PlannerSpecs.titulo(tipo, sinPlantilla, null))
+    }
+
     // ── variantes ───────────────────────────────────────────────────────────
 
     @Test

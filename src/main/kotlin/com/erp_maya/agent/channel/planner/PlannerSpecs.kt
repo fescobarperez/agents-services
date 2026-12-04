@@ -11,6 +11,8 @@ data class OptionChanges(
     /** "" quita el paquete. */
     val preset: String? = null,
     val quantity: BigDecimal? = null,
+    /** Cambios pedidos que la plantilla no tiene (se suman a los de la opcion padre). */
+    val requests: List<String>? = null,
 )
 
 /**
@@ -29,6 +31,10 @@ object PlannerSpecs {
     const val MEDIDAS_KEY = "medidas"
     val MAX_CANTIDAD = BigDecimal("1000")
     const val MAX_VALORES = 30
+    /** Cambios pedidos por opcion y largo de cada uno. */
+    const val MAX_PEDIDOS = 5
+    const val LARGO_PEDIDO = 120
+    const val ETIQUETA_PEDIDO = "Cambio pedido (precio por confirmar)"
     /** Unidades que no se escriben junto a la cantidad («2», no «2 Unidad»). */
     private val SIN_UNIDAD = setOf("unidad", "unidades", "unid", "u", "pieza", "piezas")
 
@@ -64,7 +70,18 @@ object PlannerSpecs {
             choices = base?.choices.orEmpty() + c.choices.orEmpty().mapValues { it.value.trim() },
             preset = preset,
             quantity = area ?: c.quantity ?: base?.quantity ?: BigDecimal.ONE,
+            requests = pedidos(base?.pedidos().orEmpty() + c.requests.orEmpty()).takeIf { it.isNotEmpty() },
         )
+    }
+
+    /** Sin vacios ni repetidos (sin importar mayusculas), en una linea y cortos. */
+    fun pedidos(lista: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        for (x in lista) {
+            val p = x.trim().replace(Regex("\\s+"), " ").take(LARGO_PEDIDO).trim()
+            if (p.isNotEmpty() && out.none { it.equals(p, ignoreCase = true) }) out += p
+        }
+        return out
     }
 
     /** Lanza [PlannerSpecException] con el primer dato invalido. */
@@ -74,6 +91,9 @@ object PlannerSpecs {
         }
         if (spec.params.size > MAX_VALORES || spec.choices.size > MAX_VALORES) {
             throw PlannerSpecException("spec", "Demasiados datos en la opción")
+        }
+        if (spec.pedidos().size > MAX_PEDIDOS) {
+            throw PlannerSpecException("requests", "Máximo $MAX_PEDIDOS cambios pedidos por propuesta")
         }
         spec.params.forEach { (k, v) ->
             if (v.signum() <= 0) throw PlannerSpecException("params.$k", "Las medidas deben ser mayores que cero")
@@ -133,6 +153,8 @@ object PlannerSpecs {
             val codigo = eleccion(spec, plantilla!!, o) ?: return@forEach
             o.choices.firstOrNull { it.code == codigo }?.let { out += PlannerDetail(o.code, o.label, it.label, PlannerDetail.CHOICE) }
         }
+        // Lo que pidio y la plantilla no tiene: se ve y se dibuja, pero su precio lo confirma un asesor.
+        spec.pedidos().forEachIndexed { i, p -> out += PlannerDetail("cambio_${i + 1}", ETIQUETA_PEDIDO, p, PlannerDetail.REQUEST) }
         // Sin plantilla y con unidad propia (m², metro lineal…), la cantidad va siempre y con su unidad.
         val conUnidad = plantilla == null && unidad != null && unidad.trim().lowercase() !in SIN_UNIDAD
         if (conUnidad || spec.quantity.compareTo(BigDecimal.ONE) != 0) {
@@ -163,8 +185,10 @@ object PlannerSpecs {
         (elecciones(detalles).drop(2) + listOfNotNull(detalles.firstOrNull { it.kind == PlannerDetail.SIZE }?.value))
             .joinToString(" · ").take(200).takeIf { it.isNotEmpty() }
 
+    /** Lo pedido fuera de la plantilla va primero: es lo que el visitante acaba de cambiar. */
     private fun elecciones(detalles: List<PlannerDetail>) =
-        detalles.filter { it.kind == PlannerDetail.CHOICE }.map { it.value }
+        detalles.filter { it.kind == PlannerDetail.REQUEST }.map { it.value } +
+            detalles.filter { it.kind == PlannerDetail.CHOICE }.map { it.value }
 
     /**
      * Las variantes que se valoran junto con la opcion: cada una cambia UNA

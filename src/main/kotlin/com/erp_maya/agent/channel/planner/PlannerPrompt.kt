@@ -53,9 +53,10 @@ object PlannerPrompt {
             opciones.forEach { o -> appendLine("  ${linea(o, s.budget, w.fitThresholdPct, currency)}") }
         }
         if (rendersMax > 0) {
-            val usados = opciones.count { it.renderStatus == PlannerService.RENDER_EN_CAMINO || it.renderStatus == PlannerService.RENDER_LISTO }
             val con = opciones.filter { it.renderStatus == PlannerService.RENDER_LISTO }.map { it.letter }
-            appendLine("- Renders de este diseño: $usados de $rendersMax" + (if (con.isEmpty()) "" else "; ya tienen render: ${con.joinToString(", ")}") +
+            val enCamino = opciones.filter { it.renderStatus == PlannerService.RENDER_EN_CAMINO }.map { it.letter }
+            appendLine("- Renders de este diseño: ${s.rendersUsed} de $rendersMax" + (if (con.isEmpty()) "" else "; ya tienen render: ${con.joinToString(", ")}") +
+                (if (enCamino.isEmpty()) "" else "; en camino: ${enCamino.joinToString(", ")}") +
                 (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella)." else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
         }
         plantilla?.let { appendLine(definicion(it)) }
@@ -66,6 +67,9 @@ object PlannerPrompt {
             " Si ya sabes que producto quiere pero aun no se puede armar (faltan medidas u otro dato), marcalo enseguida con planificador.producto.")
         appendLine("2. El visitante ve UNA sola propuesta: la opcion activa. Cada cambio que pida es una opcion NUEVA con desde=<letra activa> (nunca reemplaces ni borres): " +
             "queda activa y es la que ve. No le hables de opciones ni de letras (A, B…): di «tu propuesta». Si quiere volver a como estaba antes, usa planificador.activar.")
+        appendLine("   Si pide un material, acabado u otro cambio que la plantilla no tiene (o el producto no tiene plantilla), no digas que no se puede: " +
+            "crea la propuesta nueva con planificador.opcion(desde=<letra activa>, cambios=<lo que pidio>). Mantiene el total, se dibuja en el render y va " +
+            "en el mensaje al asesor; dile que un asesor confirma el precio de ese cambio. Si la plantilla si lo tiene como eleccion, usa opciones (eso si cambia el precio).")
         appendLine("3. Despues de armar o cambiar la propuesta, pregunta UNA cosa importante que haya quedado por defecto (por ejemplo una o dos aguas) con planificador.preguntar(opcion=code).")
         appendLine("4. Los precios son totales: ya llevan IVA, cargos e instalacion configurada. Nunca des desglose ni inventes cifras: usa solo los totales de las herramientas.")
         appendLine("5. Si la propuesta se pasa del presupuesto, di por cuanto y ofrece la sugerencia con su precio. Si el precio esta por confirmar, di que un asesor lo confirma.")
@@ -73,7 +77,9 @@ object PlannerPrompt {
         appendLine("7. Mensajes de una a tres frases. No narres el proceso (nada de 'estoy calculando').")
         if (rendersMax > 0) {
             appendLine("8. El render se pide con el boton «Ver render» de su propuesta, o con planificador.render si lo pide en el chat. Hay $rendersMax por diseño: " +
-                "antes del primero confirma lo que suele olvidarse (por ejemplo una o dos aguas) para no gastarlo. Si se pasa del presupuesto, igual se puede.")
+                "antes del primero confirma lo que suele olvidarse (por ejemplo una o dos aguas) para no gastarlo. Si se pasa del presupuesto, igual se puede. " +
+                "Si su propuesta ya tiene render y pide verla otra vez (por ejemplo, despues de subir la foto de su espacio), planificador.render hace otra imagen " +
+                "y cuenta contra el tope. Si pide un cambio, primero crea la propuesta nueva y luego pide su render.")
         } else {
             appendLine("8. Este planificador no hace imagenes del diseño: no las ofrezcas.")
         }

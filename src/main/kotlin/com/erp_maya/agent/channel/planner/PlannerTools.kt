@@ -53,13 +53,17 @@ open class PlannerTools(private val planner: PlannerService) {
                     ToolResult.Ok(call.name, mapOf("activa" to letra.trim().uppercase())) to null
                 }
                 RENDER -> {
-                    val letra = call.stringArg("letra") ?: s.activeLetter ?: falta("letra")
-                    planner.pedirRender(w, s, letra, null)
+                    val letra = (call.stringArg("letra") ?: s.activeLetter ?: falta("letra")).trim().uppercase()
+                    val numero = planner.pedirRender(w, s, letra, null)
                     val r = planner.estado(w, planner.sesion(w, s.id)).renders
-                    ToolResult.Ok(call.name, mapOf(
-                        "render" to "pedido para la opción ${letra.trim().uppercase()}",
+                    ToolResult.Ok(call.name, if (numero != null) mapOf(
+                        "render" to "pedido para la opción $letra (render $numero de ${r.max})",
                         "usados" to r.used, "de" to r.max,
                         "instruccion" to "Dile que en unos segundos aparece en pantalla. No la describas: todavía no existe.",
+                    ) else mapOf(
+                        "render" to "ya va uno en camino para la opción $letra: no se pidió otro",
+                        "usados" to r.used, "de" to r.max,
+                        "instruccion" to "Dile que la imagen que ya pidió aparece en unos segundos.",
                     )) to null
                 }
                 PRESUPUESTO -> {
@@ -96,6 +100,7 @@ open class PlannerTools(private val planner: PlannerService) {
             preset = call.arguments["paquete"]?.toString(),
             quantity = call.decimalArg("cantidad"),
             title = call.stringArg("titulo"),
+            requests = call.stringArg("cambios")?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() },
         ))
         val ahora = planner.sesion(w, s.id)
         val fila = planner.opciones(ahora).first { it.letter == letra }
@@ -113,6 +118,9 @@ open class PlannerTools(private val planner: PlannerService) {
             "semaforo" to PlannerPrompt.linea(fila, ahora.budget, w.fitThresholdPct, moneda).substringAfter(" — "),
             "sugerencia" to vista.suggestion?.let { "${it.label} = ${PlannerPrompt.dinero(it.total, moneda)}${if (it.fits) " (encaja)" else " (aun se pasa)"}" },
             "porDefecto" to porDefecto,
+            "cambiosPedidos" to fila.spec.pedidos().takeIf { it.isNotEmpty() }?.let { c ->
+                "${c.joinToString("; ")}: van en la propuesta y en su render, pero no cambian el total; el precio de esos cambios lo confirma un asesor (díselo)."
+            },
         )
     }
 
