@@ -1,0 +1,32 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Catalogo en el chat: al planificar con chat o desde una imagen el
+  # catalogo no esta a la vista, pero si el visitante pregunta por las
+  # opciones que hay (o menciona un producto) aparece filtrado por lo que
+  # escribe. La empresa lo enciende o apaga y dice que palabras lo abren
+  # mientras el visitante escribe; Tino tambien lo abre con
+  # planificador.catalogo (si la tiene concedida).
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 240-planner-widgets-catalogo-chat
+      author: stackline
+      comment: Catalogo filtrado en el chat del planificador y las palabras que lo abren.
+      changes:
+        - addColumn:
+            tableName: planner_widgets
+            columns:
+              - column: { name: chat_catalog, type: BOOLEAN, defaultValueBoolean: true, constraints: { nullable: false } }
+              # ["opciones", "que tienen", ...]: frases que, al escribirlas, abren el catalogo.
+              - column: { name: catalog_words, type: JSONB, defaultValueComputed: "'[]'::jsonb", constraints: { nullable: false } }
+        # Los planificadores que ya existen arrancan con las palabras de su idioma
+        # (las mismas que propone la consola al crear uno); se editan en la consola.
+        - sql:
+            sql: |
+              UPDATE planner_widgets SET catalog_words = CASE lang
+                WHEN 'en' THEN '["options", "catalog", "products", "models", "what do you have", "what do you sell", "what do you offer"]'::jsonb
+                ELSE '["opciones", "catálogo", "productos", "modelos", "qué tienen", "qué venden", "qué ofrecen", "qué hay"]'::jsonb
+              END
+              WHERE catalog_words = '[]'::jsonb;
+      rollback:
+        - dropColumn: { tableName: planner_widgets, columnName: catalog_words }
+        - dropColumn: { tableName: planner_widgets, columnName: chat_catalog }

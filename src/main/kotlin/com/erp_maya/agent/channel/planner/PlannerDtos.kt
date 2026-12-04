@@ -80,6 +80,13 @@ data class PlannerConfigView(
     val features: PlannerFeaturesView = PlannerFeaturesView(),
     /** A donde enlaza la firma «Con tecnología de Corvex»; null = solo texto. */
     val poweredByUrl: String? = null,
+    /**
+     * Con chat o desde una imagen (sin el catalogo a la vista), el catalogo
+     * aparece filtrado cuando el visitante pregunta por las opciones.
+     */
+    val chatCatalog: Boolean = false,
+    /** Frases que lo abren mientras el visitante escribe (la consola las edita). */
+    val catalogWords: List<String> = emptyList(),
 )
 
 /**
@@ -240,10 +247,28 @@ data class PlannerAlternativeView(val label: String, val change: Map<String, Str
 @JsonInclude(JsonInclude.Include.ALWAYS)
 data class PlannerQuickReply(val label: String, val text: String?, val change: Map<String, String>?)
 
-/** La respuesta del asistente a un mensaje, con el estado ya actualizado por sus herramientas. */
+/**
+ * El catalogo que el asistente puso en pantalla (planificador.catalogo): los
+ * productos que coinciden con `query`, o, sin `query`, todo el catalogo (o la
+ * categoria `category`) para recorrerlo por categorias.
+ */
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
-data class PlannerReply(val messages: List<String>, val replies: List<PlannerQuickReply>, val state: PlannerStateView)
+data class PlannerCatalogView(val query: String?, val category: Long?, val products: List<PlannerProductView>)
+
+/**
+ * La respuesta del asistente a un mensaje, con el estado ya actualizado por sus
+ * herramientas. `catalog`: lo que puso en pantalla en este turno (null: nada, y
+ * el widget cierra el que hubiera).
+ */
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
+data class PlannerReply(
+    val messages: List<String>,
+    val replies: List<PlannerQuickReply>,
+    val state: PlannerStateView,
+    val catalog: PlannerCatalogView? = null,
+)
 
 /** El semaforo: `status` fits | tight | over | review | null (sin presupuesto). */
 @Serdeable

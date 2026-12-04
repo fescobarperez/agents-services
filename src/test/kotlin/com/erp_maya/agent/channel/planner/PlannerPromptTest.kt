@@ -117,4 +117,17 @@ class PlannerPromptTest {
         assertTrue(t.contains("Si el producto se vende por m², pide el largo y el fondo"), t)
         assertFalse(t.contains("Tipos fijos"), t)
     }
+
+    @Test
+    fun `solo si puede poner el catalogo en pantalla se le dice cuando usarlo`() {
+        val conCategorias = w.copy(categoryIds = listOf(21))
+        val categorias = listOf(PlannerCategoryView(21, "Pérgolas y Terrazas"))
+        val con = PlannerPrompt.texto(conCategorias, sesion(null), emptyList(), null, "GTQ", categorias = categorias, catalogoEnPantalla = true)
+        assertTrue(con.contains("muestraselos con planificador.catalogo"), con)
+        assertTrue(con.contains("Si no pregunta por opciones, no lo abras"), con)
+        val sin = PlannerPrompt.texto(conCategorias, sesion(null), emptyList(), null, "GTQ", categorias = categorias, catalogoEnPantalla = false)
+        assertFalse(sin.contains("planificador.catalogo"), sin)
+        val sinCategorias = PlannerPrompt.texto(w, sesion(null), emptyList(), null, "GTQ", catalogoEnPantalla = true)
+        assertFalse(sinCategorias.contains("planificador.catalogo"), sinCategorias)
+    }
 }

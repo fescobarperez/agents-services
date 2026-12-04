@@ -119,4 +119,31 @@ class PlannerWidgetRulesTest {
         assertTrue(f2.isEmpty(), f2.toString())
         assertEquals(listOf(21L, 22L), sinTipos!!.categoryIds)
     }
+
+    @Test
+    fun `el catalogo en el chat se enciende o apaga y sus palabras se limpian`() {
+        val (nuevo, f) = PlannerWidgetRules.validar(valido, null)
+        assertTrue(f.isEmpty(), f.toString())
+        assertTrue(nuevo!!.chatCatalog, "encendido por defecto")
+        assertTrue(nuevo.catalogWords.isEmpty())
+
+        val (d, f2) = PlannerWidgetRules.validar(valido + mapOf(
+            "chatCatalog" to false,
+            "catalogWords" to listOf("  opciones ", "Qué   tienen", "OPCIONES", "", null, "modelos"),
+        ), null)
+        assertTrue(f2.isEmpty(), f2.toString())
+        assertEquals(false, d!!.chatCatalog)
+        assertEquals(listOf("opciones", "Qué tienen", "modelos"), d.catalogWords, "sin vacias ni repetidas (sin importar mayusculas)")
+
+        // Al editar se conservan si no vienen.
+        val (igual, f3) = PlannerWidgetRules.validar(mapOf("maxOptions" to 5), d)
+        assertTrue(f3.isEmpty(), f3.toString())
+        assertEquals(false, igual!!.chatCatalog)
+        assertEquals(d.catalogWords, igual.catalogWords)
+
+        assertNotNull(errores(mapOf("chatCatalog" to "quizas"))["chatCatalog"])
+        assertNotNull(errores(mapOf("catalogWords" to "opciones"))["catalogWords"])
+        assertNotNull(errores(mapOf("catalogWords" to listOf("x".repeat(PlannerWidgetRules.LARGO_PALABRA + 1))))["catalogWords"])
+        assertNotNull(errores(mapOf("catalogWords" to (1..PlannerWidgetRules.MAX_PALABRAS + 1).map { "palabra $it" }))["catalogWords"])
+    }
 }

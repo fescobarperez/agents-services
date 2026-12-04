@@ -30,6 +30,8 @@ object PlannerPrompt {
         tipoActivo: ProjectType? = null,
         /** Categorias para elegir producto de una lista. */
         categorias: List<PlannerCategoryView> = emptyList(),
+        /** Puede poner el catalogo en pantalla (planificador.catalogo concedida y el catalogo en el chat encendido). */
+        catalogoEnPantalla: Boolean = false,
     ): String = buildString {
         val conContacto = w.contactWhatsapp != null
         val m = { v: BigDecimal -> dinero(v, currency) }
@@ -81,6 +83,11 @@ object PlannerPrompt {
                 "indicale ese boton; si prefiere seguir aqui, sigue en el planificador. Eso lo decide el visitante.")
         } else {
             appendLine("9. Aqui no se crean cotizaciones: si quiere avanzar, dile que un asesor de la empresa lo atiende.")
+        }
+        if (catalogoEnPantalla && categorias.isNotEmpty()) {
+            appendLine("10. Si pregunta que opciones o productos tienen (o por un tipo de producto), muestraselos con planificador.catalogo " +
+                "(busqueda = lo que busca, p. ej. «pérgola de madera»; vacia = todo el catalogo). Ya los ve en pantalla: comentalos en una o dos frases, " +
+                "sin listarlos. Si no pregunta por opciones, no lo abras: se cierra solo con tu siguiente respuesta.")
         }
     }.trimEnd()
 

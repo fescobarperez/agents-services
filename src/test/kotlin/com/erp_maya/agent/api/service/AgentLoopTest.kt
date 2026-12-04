@@ -173,10 +173,18 @@ class AgentLoopTest {
     fun `al agente se le declaran solo las herramientas que tiene concedidas`() {
         service.handle(peticion(unico(), unico(), "hola"), caller)
         val declaradas = modelo.esquemasVistos.first().map { it.name }.toSet()
-        // Las seis de la semilla del agente 'ventas', ni una mas.
-        assertEquals(6, declaradas.size)
+        // Lo concedido al agente 'ventas' en ai_agent_tools: la semilla y lo que le suman las migraciones.
+        val concedidas = consulta(
+            "SELECT string_agg(t.tool_pattern, ',') FROM ai_agent_tools t JOIN ai_agents a ON a.id = t.agent_id WHERE a.code = 'ventas'",
+        ) { it.getString(1) }.orEmpty().split(',')
+        val sinPermiso = declaradas.filter { nombre ->
+            concedidas.none { p -> if (p.endsWith(".*")) nombre.startsWith(p.dropLast(1)) else p == nombre }
+        }
+        assertTrue(sinPermiso.isEmpty(), "declaradas sin concesion: $sinPermiso")
         assertTrue("cotizaciones.issue" in declaradas)
         assertTrue("nomina.read" !in declaradas)
+        // Existe en el catalogo, pero es del planificador web: a 'ventas' no se le concede.
+        assertTrue("planificador.tipo" !in declaradas)
     }
 
     // ── utilidades ──────────────────────────────────────────────────────────

@@ -28,7 +28,8 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
             SELECT w.channel_id, w.tenant_id, w.public_key, c.is_active, ARRAY(SELECT jsonb_array_elements_text(w.allowed_origins)) AS origins,
                    w.name, w.title, w.accent_color, w.lang, w.project_types::text AS project_types,
                    w.category_ids::text AS category_ids, w.fit_threshold_pct,
-                   w.retention_days, w.max_options, w.contact_whatsapp, p.locale
+                   w.retention_days, w.max_options, w.contact_whatsapp, w.chat_catalog,
+                   w.catalog_words::text AS catalog_words, p.locale
             FROM planner_widgets w
             JOIN channels c ON c.id = w.channel_id
             LEFT JOIN agent_tenant_policies p ON p.tenant_id = w.tenant_id
@@ -56,6 +57,8 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
                     retentionDays = rs.getInt("retention_days"),
                     maxOptions = rs.getInt("max_options"),
                     contactWhatsapp = rs.getString("contact_whatsapp"),
+                    chatCatalog = rs.getBoolean("chat_catalog"),
+                    catalogWords = textos(rs.getString("catalog_words")),
                 )
             }
             out
@@ -66,6 +69,9 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
 
     private fun categorias(crudo: String?): List<Long> =
         crudo?.let { runCatching { json.readValue(it, Argument.listOf(Long::class.javaObjectType)) }.getOrNull() }.orEmpty()
+
+    private fun textos(crudo: String?): List<String> =
+        crudo?.let { runCatching { json.readValue(it, Argument.listOf(String::class.java)) }.getOrNull() }.orEmpty()
 }
 
 /**

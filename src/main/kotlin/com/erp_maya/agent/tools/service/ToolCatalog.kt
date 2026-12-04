@@ -555,6 +555,17 @@ class ToolCatalog {
             parameters = listOf(ToolParameter("categoria", "integer", false, "Id de la categoria")),
         ),
         ToolDefinition(
+            name = "planificador.catalogo",
+            mode = ToolMode.READ,
+            description = "Muestra el catalogo en la pantalla del visitante cuando pregunta que opciones o productos hay " +
+                "(o por un tipo de producto), filtrado por lo que busca; sin busqueda, todo el catalogo por categorias. " +
+                "Devuelve lo que quedo en pantalla para que lo comentes en una o dos frases, sin listarlo.",
+            parameters = listOf(
+                ToolParameter("busqueda", "string", false, "Lo que busca, en pocas palabras (p. ej. 'pérgola de madera'); vacio = todo"),
+                ToolParameter("categoria", "integer", false, "Id de la categoria, si pregunta por una"),
+            ),
+        ),
+        ToolDefinition(
             name = "planificador.opcion",
             mode = ToolMode.READ,
             description = "Crea una opcion nueva (A, B, C…) con su precio total real y el semaforo contra el presupuesto. " +

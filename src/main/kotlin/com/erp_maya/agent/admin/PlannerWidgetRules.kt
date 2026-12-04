@@ -17,6 +17,8 @@ object PlannerWidgetRules {
 
     const val MAX_TIPOS = 12
     const val MAX_CATEGORIAS = 12
+    const val MAX_PALABRAS = 30
+    const val LARGO_PALABRA = 40
     val UMBRAL_MIN = BigDecimal("50")
     val UMBRAL_MAX = BigDecimal("100")
 
@@ -35,11 +37,16 @@ object PlannerWidgetRules {
         val contactWhatsapp: String? = null,
         /** Categorias del ERP para elegir producto de una lista (cada una con sus subcategorias). */
         val categoryIds: List<Long> = emptyList(),
+        /** Con chat o desde una imagen, el catalogo aparece filtrado cuando pregunta por las opciones. */
+        val chatCatalog: Boolean = true,
+        /** Frases que, en el mensaje que envia el visitante, abren ese catalogo. */
+        val catalogWords: List<String> = emptyList(),
     )
 
     /**
      * Valida {name, allowedOrigins, title, accentColor, lang, projectTypes,
-     * categoryIds, fitThresholdPct, retentionDays, maxOptions}. En una
+     * categoryIds, fitThresholdPct, retentionDays, maxOptions, contactWhatsapp,
+     * chatCatalog, catalogWords}. En una
      * edicion (`actual`), lo que no venga se conserva. Hace falta al menos una
      * categoria o un tipo de proyecto.
      */
@@ -97,9 +104,14 @@ object PlannerWidgetRules {
                 whatsapp(crudo) ?: run { f["contactWhatsapp"] = "Número con código de país, solo dígitos (p. ej. 50212345678)"; null }
             }
         } else actual?.contactWhatsapp
+        val catalogoEnChat = if (body.containsKey("chatCatalog")) {
+            Parse.bool(body["chatCatalog"]) ?: run { f["chatCatalog"] = "Valor inválido"; true }
+        } else actual?.chatCatalog ?: true
+        val palabras = if (body.containsKey("catalogWords")) palabras(body["catalogWords"], f) else actual?.catalogWords.orEmpty()
 
         return if (f.isEmpty()) {
-            Draft(nombre!!, origenes, titulo, color?.uppercase(), idioma, tipos, umbral, retencion, opciones, whatsapp, categorias) to f
+            Draft(nombre!!, origenes, titulo, color?.uppercase(), idioma, tipos, umbral, retencion, opciones, whatsapp, categorias,
+                catalogoEnChat, palabras) to f
         } else {
             null to f
         }
@@ -138,6 +150,23 @@ object PlannerWidgetRules {
             if (id in out) { f["categoryIds"] = "La categoría $id está repetida"; return emptyList() }
             out += id
         }
+        return out
+    }
+
+    /**
+     * ["opciones", "Qué tienen", ...]: frases cortas, sin repetir (sin importar
+     * mayusculas), en el orden en que vienen. Las vacias se ignoran.
+     */
+    private fun palabras(crudo: Any?, f: MutableMap<String, String>): List<String> {
+        val lista = crudo as? List<*> ?: run { f["catalogWords"] = "Lista inválida"; return emptyList() }
+        val out = mutableListOf<String>()
+        for (x in lista) {
+            val p = x?.toString()?.trim()?.replace(Regex("\\s+"), " ") ?: continue
+            if (p.isEmpty()) continue
+            if (p.length > LARGO_PALABRA) { f["catalogWords"] = "«${p.take(20)}…»: máximo $LARGO_PALABRA caracteres"; return emptyList() }
+            if (out.none { it.equals(p, ignoreCase = true) }) out += p
+        }
+        if (out.size > MAX_PALABRAS) { f["catalogWords"] = "Máximo $MAX_PALABRAS palabras"; return emptyList() }
         return out
     }
 

@@ -274,6 +274,10 @@ data class PlannerWidgetView(
     val createdAt: String,
     /** Categorias del ERP que muestra (el visitante elige producto de la lista). */
     val categoryIds: List<Long> = emptyList(),
+    /** Con chat o desde una imagen, el catalogo aparece filtrado cuando el visitante pregunta por las opciones. */
+    val chatCatalog: Boolean = true,
+    /** Frases que abren ese catalogo mientras el visitante escribe. */
+    val catalogWords: List<String> = emptyList(),
 )
 
 @Serdeable

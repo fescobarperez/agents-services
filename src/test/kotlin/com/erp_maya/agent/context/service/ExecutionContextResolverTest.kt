@@ -54,7 +54,8 @@ class ExecutionContextResolverTest {
         assertEquals("gpt-4o", ctx.model.modelName)
         assertEquals("openai", ctx.model.providerCode)
         assertEquals("gpt-4o-mini", ctx.fallbackModel?.modelName)
-        assertEquals(1, ctx.prompt.version)
+        // La version a la que apunta el agente (la semilla publica la 1; las migraciones, las siguientes).
+        assertEquals(numero(VERSION_PROMPT_VENTAS), ctx.prompt.version)
         assertTrue(ctx.prompt.body.isNotBlank())
         assertEquals(BigDecimal("25000.00"), ctx.policy.quoteLimit)
         assertEquals("es-GT", ctx.policy.locale)
@@ -71,7 +72,8 @@ class ExecutionContextResolverTest {
     @Test
     fun `las herramientas traen su modo y su tope`() {
         val ctx = resolver.resolve("wa:pruebas", null)
-        assertEquals(6, ctx.tools.size)
+        // Todas las que el agente tiene en ai_agent_tools: la semilla y lo que le suman las migraciones.
+        assertEquals(numero(HERRAMIENTAS_VENTAS), ctx.tools.size)
 
         val emitir = requireNotNull(ctx.toolFor("cotizaciones.issue"))
         assertEquals(ToolMode.WRITE, emitir.mode)
@@ -241,5 +243,17 @@ class ExecutionContextResolverTest {
         dataSourceResolver.resolve(dataSource).connection.use { con ->
             con.createStatement().use { it.execute(sql) }
         }
+    }
+
+    private fun numero(sql: String): Int =
+        dataSourceResolver.resolve(dataSource).connection.use { con ->
+            con.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getInt(1) } }
+        }
+
+    private companion object {
+        const val VERSION_PROMPT_VENTAS =
+            "SELECT v.version FROM ai_agents a JOIN ai_prompt_versions v ON v.id = a.prompt_version_id WHERE a.code = 'ventas'"
+        const val HERRAMIENTAS_VENTAS =
+            "SELECT count(*) FROM ai_agent_tools t JOIN ai_agents a ON a.id = t.agent_id WHERE a.code = 'ventas'"
     }
 }

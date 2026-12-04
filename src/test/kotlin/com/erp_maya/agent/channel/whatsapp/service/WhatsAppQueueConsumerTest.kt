@@ -75,7 +75,7 @@ class WhatsAppQueueConsumerTest {
         val w2 = "wamid.${unico()}"
         entrada.encolar(webhook(remitente, w1 to "hola", w2 to "quiero cotizar"))
 
-        assertEquals(1, consumidor.procesar())
+        assertEquals(1, procesarYa(remitente))
 
         // Los dos entrantes comparten el mismo turno.
         val t1 = texto("SELECT turn_id::text FROM messages WHERE external_id = '$w1'")
@@ -103,7 +103,7 @@ class WhatsAppQueueConsumerTest {
         entrada.encolar(webhook(remitente, wamid to "hola"))
 
         meta.fallar = true
-        consumidor.procesar()
+        procesarYa(remitente)
         assertEquals("pending", texto("SELECT status FROM inbound_events WHERE external_id = '$wamid'"))
         assertEquals(0, meta.envios.size)
 
@@ -125,7 +125,7 @@ class WhatsAppQueueConsumerTest {
         val wamid = "wamid.${unico()}"
         entrada.encolar(webhook(remitente, wamid to null))
 
-        consumidor.procesar()
+        procesarYa(remitente)
 
         assertEquals("failed", texto("SELECT status FROM inbound_events WHERE external_id = '$wamid'"))
         assertEquals(0, contar("SELECT count(*) FROM agent_turns WHERE idempotency_key = '$wamid'"))
@@ -141,7 +141,7 @@ class WhatsAppQueueConsumerTest {
         // Al llegar: la marca y el pie.
         assertEquals("[Foto del cliente] asi la quiero", texto("SELECT body FROM messages WHERE external_id = '$wamid'"))
 
-        assertEquals(1, consumidor.procesar())
+        assertEquals(1, procesarYa(remitente))
 
         assertEquals("done", texto("SELECT status FROM inbound_events WHERE external_id = '$wamid'"))
         assertEquals(1, meta.envios.size)
@@ -151,6 +151,16 @@ class WhatsAppQueueConsumerTest {
         val cuerpo = texto("SELECT body FROM messages WHERE external_id = '$wamid'").orEmpty()
         assertTrue(cuerpo.startsWith("[Foto del cliente] (no se leyo"), cuerpo)
         assertTrue(cuerpo.endsWith("asi la quiero"), cuerpo)
+    }
+
+    /**
+     * Procesa la cola ya. Con ventana 0 el evento vence a la hora de la JVM, pero
+     * el reclamo compara con now() de Postgres (otro reloj, el de la VM de Docker):
+     * unos milisegundos de desfase lo dejaban sin vencer y el test fallaba a ratos.
+     */
+    private fun procesarYa(remitente: String): Int {
+        ejecutar("UPDATE inbound_events SET available_at = now() WHERE sender_ref = '$remitente' AND status = 'pending'")
+        return consumidor.procesar()
     }
 
     /** Cuerpo del webhook de Meta con uno o varios mensajes del mismo remitente. */

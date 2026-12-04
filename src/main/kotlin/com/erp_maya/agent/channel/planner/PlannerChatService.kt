@@ -69,7 +69,10 @@ open class PlannerChatService(
         val respuestas = respuesta.events.filterIsInstance<AgentEvent.Card>()
             .lastOrNull { it.card == PlannerTools.CARD_RESPUESTAS }
             ?.let { PlannerTools.respuestas(it.data) }.orEmpty()
-        return PlannerReply(textos, respuestas, planner.estado(w, planner.sesion(w, sid)))
+        val catalogo = respuesta.events.filterIsInstance<AgentEvent.Card>()
+            .lastOrNull { it.card == PlannerTools.CARD_CATALOGO }
+            ?.let { PlannerTools.catalogo(it.data) }
+        return PlannerReply(textos, respuestas, planner.estado(w, planner.sesion(w, sid)), catalogo)
     }
 
     companion object {

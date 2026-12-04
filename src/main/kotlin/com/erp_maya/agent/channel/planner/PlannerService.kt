@@ -79,6 +79,7 @@ open class PlannerService(
     /** Lo que pinta el widget al cargar. Tambien valida el dominio: si no pasa, no se muestra. */
     open fun config(llave: String, origin: String?): PlannerConfigView {
         val w = widget(llave, origin)
+        val categorias = categoriasVisibles(w)
         return PlannerConfigView(
             title = w.title,
             lang = w.lang,
@@ -89,8 +90,11 @@ open class PlannerService(
             retentionDays = w.retentionDays,
             maxOptions = w.maxOptions,
             projectTypes = w.projectTypes.map { PlannerTypeRef(it.code, it.label) },
-            categories = categoriasVisibles(w),
+            categories = categorias,
             chat = conAgente(w),
+            // Sin categorias no hay catalogo que mostrar en el chat.
+            chatCatalog = w.chatCatalog && categorias.isNotEmpty(),
+            catalogWords = if (w.chatCatalog) w.catalogWords else emptyList(),
             maxMessageLength = LARGO_MENSAJE,
             features = PlannerFeaturesView(renders = limiteRenders(w) > 0, contact = w.contactWhatsapp != null),
             poweredByUrl = WebFirma.enlace(poweredByUrl),
@@ -127,6 +131,19 @@ open class PlannerService(
     open fun productosDe(w: PlannerWidget, categoryId: Long): List<PlannerProductView> {
         if (categoryId !in w.categoryIds) throw WebException(404, "NOT_FOUND", "Esa categoría no está en el planificador")
         return conErp { catalogo.productosDe(w.tenantId, categoryId) }.map { vistaProducto(w, it) }
+    }
+
+    /**
+     * Lo que el visitante busca en el catalogo del planificador (en todas sus
+     * categorias o en una), sin repetir productos y en orden de coincidencia.
+     * Sin busqueda, todos; con una busqueda que no coincide con nada, ninguno.
+     */
+    open fun buscarProductos(w: PlannerWidget, texto: String?, categoryId: Long?): List<PlannerProductView> {
+        val cats = if (categoryId == null) w.categoryIds
+        else listOf(categoryId).also { if (categoryId !in w.categoryIds) throw WebException(404, "NOT_FOUND", "Esa categoría no está en el planificador") }
+        val todos = cats.flatMap { c -> conErp { catalogo.productosDe(w.tenantId, c) } }.distinctBy { it.id }.map { vistaProducto(w, it) }
+        if (texto.isNullOrBlank()) return todos
+        return PlannerBusqueda.buscar(texto, todos) { PlannerBusqueda.Campos(it.name, it.category, it.summary) }
     }
 
     /** Las categorias configuradas que existen en el ERP, en su orden. Sin ERP, ninguna (el widget sigue con los tipos fijos). */

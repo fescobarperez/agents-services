@@ -91,7 +91,9 @@ class LectorImagenesTest {
         assertTrue(texto.contains("Pergola"), texto)
         assertTrue(texto.contains("Medidas estimadas (sin confirmar): alto 2.6 m, ancho 6.5 m, profundidad 3.5 m"), texto)
         assertEquals("wamid.0", r.lecturas.single().messageId)
-        assertTrue(r.notaParaModelo.contains("confirmalas con el cliente"), r.notaParaModelo)
+        // Estimadas: el modelo las trata segun las Confirmaciones del playbook (aparte o junto al resumen).
+        assertTrue(r.notaParaModelo.contains("Las medidas son estimadas"), r.notaParaModelo)
+        assertTrue(r.notaParaModelo.contains("regla de confirmaciones"), r.notaParaModelo)
     }
 
     @Test

@@ -35,6 +35,7 @@ open class PlannerTools(private val planner: PlannerService) {
             when (call.name) {
                 TIPO -> ToolResult.Ok(call.name, planner.tipoDe(w, call.stringArg("tipo") ?: s.projectType ?: falta("tipo"))) to null
                 PRODUCTOS -> ToolResult.Ok(call.name, productos(w, call)) to null
+                CATALOGO -> catalogo(w, call)
                 PRODUCTO -> {
                     // Ya dijo qué quiere aunque falten medidas: queda elegido y puede pasar con un asesor.
                     val tipo = planner.tipoProyecto(w, call.stringArg("tipo") ?: falta("tipo"))
@@ -130,6 +131,52 @@ open class PlannerTools(private val planner: PlannerService) {
         })
     }
 
+    /**
+     * Pone el catalogo en la pantalla del visitante, filtrado por lo que busca
+     * (o completo), y le cuenta al modelo que se ve para que lo comente sin
+     * listarlo. Si la empresa apago el catalogo en el chat, solo se lo cuenta.
+     */
+    private fun catalogo(w: PlannerWidget, call: ToolCall): Pair<ToolResult, AgentEvent.Card?> {
+        if (w.categoryIds.isEmpty()) return ToolResult.Failed(call.name, "Este planificador no tiene catálogo de productos") to null
+        val busqueda = call.stringArg("busqueda")?.trim()?.replace(Regex("\\s+"), " ")?.take(LARGO_BUSQUEDA)?.takeIf { it.isNotEmpty() }
+        val categoria = call.arguments["categoria"]?.toString()?.trim()?.toBigDecimalOrNull()?.toLong()
+        val nombreCategoria = categoria?.let { c ->
+            planner.categoriasVisibles(w).firstOrNull { it.id == c }?.name
+                ?: throw WebException(404, "NOT_FOUND", "La categoría $c no está en el planificador")
+        }
+        val hallados = busqueda?.let { planner.buscarProductos(w, it, categoria) }.orEmpty()
+        // Una busqueda sin coincidencias no deja la pantalla vacia: se ve todo para recorrerlo.
+        val filtro = busqueda?.takeIf { hallados.isNotEmpty() }
+        val moneda = WebCarts.moneda(w.locale)
+        val todo = nombreCategoria?.let { "toda la categoría «$it»" } ?: "todo el catálogo, por categorías"
+        val visto = when {
+            filtro != null -> "${hallados.size} producto(s) " + (nombreCategoria?.let { "de «$it» " } ?: "") + "que coinciden con «$filtro»"
+            busqueda != null -> "nada coincide con «$busqueda»: ve $todo para recorrerlo"
+            else -> todo
+        }
+        val resumen = mapOf(
+            "en_pantalla" to visto,
+            "productos" to hallados.take(MAX_PRODUCTOS_MODELO).map { p ->
+                mapOf("tipo" to p.type, "nombre" to p.name, "precio" to (p.price?.let { "${PlannerPrompt.dinero(it, moneda)} por ${p.unit ?: "unidad"} (referencia)" } ?: "por confirmar"))
+            },
+            "categorias" to if (filtro == null && categoria == null) planner.categoriasVisibles(w).map { it.name } else null,
+        )
+        if (!w.chatCatalog) {
+            return ToolResult.Ok(call.name, resumen + ("instruccion" to "Este planificador no muestra el catálogo en el chat: " +
+                "menciona en una o dos frases lo que hay (hasta tres productos).")) to null
+        }
+        val tarjeta = AgentEvent.Card(CARD_CATALOGO, mapOf(
+            "query" to filtro,
+            "category" to categoria,
+            "products" to hallados.take(MAX_EN_PANTALLA).map { p ->
+                mapOf("type" to p.type, "id" to p.id, "name" to p.name, "summary" to p.summary, "category" to p.category,
+                    "price" to p.price, "unit" to p.unit, "pricing" to p.pricing, "image" to p.image)
+            }.takeIf { filtro != null }.orEmpty(),
+        ))
+        return ToolResult.Ok(call.name, resumen + ("instruccion" to "Ya los ve en pantalla: coméntalos en una o dos frases, sin listarlos. " +
+            "Si toca uno, te escribe que le interesa y queda elegido.")) to tarjeta
+    }
+
     /** Botones bajo el mensaje: las elecciones de una opcion de la plantilla, o textos cortos. */
     private fun preguntar(w: PlannerWidget, s: PlannerSessionRow, call: ToolCall): Pair<ToolResult, AgentEvent.Card?> {
         val codigo = call.stringArg("opcion")?.trim()
@@ -156,6 +203,7 @@ open class PlannerTools(private val planner: PlannerService) {
         const val PREFIJO = "planificador."
         const val TIPO = "planificador.tipo"
         const val PRODUCTOS = "planificador.productos"
+        const val CATALOGO = "planificador.catalogo"
         const val PRODUCTO = "planificador.producto"
         const val OPCION = "planificador.opcion"
         const val ACTIVAR = "planificador.activar"
@@ -169,6 +217,13 @@ open class PlannerTools(private val planner: PlannerService) {
 
         /** La tarjeta con las respuestas rapidas; el chat web la ignora, el planificador la pinta. */
         const val CARD_RESPUESTAS = "planner_replies"
+        /** La tarjeta con el catalogo filtrado que el planificador abre en pantalla. */
+        const val CARD_CATALOGO = "planner_catalog"
+        /** Productos que se ponen en pantalla (los demas se encuentran recorriendo el catalogo). */
+        const val MAX_EN_PANTALLA = 24
+        /** Productos que se le cuentan al modelo: los ve el visitante, el modelo solo los comenta. */
+        const val MAX_PRODUCTOS_MODELO = 8
+        const val LARGO_BUSQUEDA = 80
         const val MAX_RESPUESTAS = 3
         const val LARGO_RESPUESTA = 40
 
@@ -181,6 +236,31 @@ open class PlannerTools(private val planner: PlannerService) {
             is Number -> BigDecimal(v.toString())
             is String -> v.replace(Regex("[^0-9.]"), "").takeIf { it.isNotEmpty() }?.toBigDecimalOrNull()
             else -> null
+        }
+
+        /** El catalogo de la tarjeta (en memoria o releido del JSON del turno). */
+        fun catalogo(data: Map<String, Any?>): PlannerCatalogView {
+            val productos = (data["products"] as? List<*>).orEmpty().mapNotNull { x ->
+                val m = x as? Map<*, *> ?: return@mapNotNull null
+                val tipo = m["type"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val nombre = m["name"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                PlannerProductView(
+                    type = tipo,
+                    id = m["id"]?.toString()?.toBigDecimalOrNull()?.toLong() ?: return@mapNotNull null,
+                    name = nombre,
+                    summary = m["summary"]?.toString(),
+                    category = m["category"]?.toString(),
+                    price = m["price"]?.toString()?.toBigDecimalOrNull(),
+                    unit = m["unit"]?.toString(),
+                    pricing = m["pricing"]?.toString() ?: PlannerService.PRICING_REVIEW,
+                    image = m["image"]?.toString(),
+                )
+            }
+            return PlannerCatalogView(
+                query = data["query"]?.toString()?.takeIf { it.isNotBlank() },
+                category = data["category"]?.toString()?.toBigDecimalOrNull()?.toLong(),
+                products = productos,
+            )
         }
 
         /** "ancho=4; profundidad=3" → {ancho: 4, profundidad: 3}. */
@@ -214,6 +294,8 @@ open class PlannerAgentContext(private val planner: PlannerService) : ContextoDe
         val plantilla = s.projectType?.let { t -> runCatching { planner.plantillaDe(w, t) }.getOrNull() }
         val tipo = s.projectType?.let { t -> runCatching { planner.tipoProyecto(w, t) }.getOrNull() }
         val categorias = if (w.categoryIds.isEmpty()) emptyList() else planner.categoriasVisibles(w)
-        return PlannerPrompt.texto(w, s, planner.opciones(s), plantilla, WebCarts.moneda(w.locale), planner.limiteRenders(w), tipo, categorias)
+        // Solo si la tiene concedida (consola) y la empresa deja ver el catalogo en el chat.
+        val enPantalla = w.chatCatalog && contexto.toolFor(PlannerTools.CATALOGO) != null
+        return PlannerPrompt.texto(w, s, planner.opciones(s), plantilla, WebCarts.moneda(w.locale), planner.limiteRenders(w), tipo, categorias, enPantalla)
     }
 }

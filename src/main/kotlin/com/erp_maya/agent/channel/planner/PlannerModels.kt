@@ -42,6 +42,14 @@ data class PlannerWidget(
     val maxOptions: Int,
     /** WhatsApp del asesor (solo digitos, con codigo de pais); null = sin boton de contacto. */
     val contactWhatsapp: String? = null,
+    /**
+     * Con chat o desde una imagen el catalogo no esta a la vista: encendido,
+     * aparece filtrado cuando el visitante pregunta por las opciones (mientras
+     * escribe, con [catalogWords], y cuando Tino usa planificador.catalogo).
+     */
+    val chatCatalog: Boolean = true,
+    /** Frases que abren el catalogo mientras el visitante escribe («opciones», «qué tienen»…). */
+    val catalogWords: List<String> = emptyList(),
 )
 
 /**

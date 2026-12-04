@@ -78,6 +78,7 @@
       imageDrop: 'Arrastra una imagen aquí o toca para elegirla', imageFormats: 'JPG, PNG o WEBP', imageChange: 'Cambiar imagen',
       imageStart: 'Empezar a planificar', imageUploading: 'Subiendo tu imagen…',
       imageBad: 'No pude leer esa imagen. Prueba con una foto JPG, PNG o WEBP.',
+      catTitle: 'Del catálogo', catAll: 'Ver todo', catClose: 'Cerrar el catálogo', catOpen: 'Ver el catálogo', catSearch: 'Buscar en el catálogo', catNone: 'Nada coincide con «{q}»', pickMsg: 'Me interesa: {p}',
     },
     en: {
       title: 'Project planner', note: 'Estimated total prices · an advisor confirms the final quote',
@@ -124,6 +125,7 @@
       imageDrop: 'Drag an image here or tap to choose one', imageFormats: 'JPG, PNG or WEBP', imageChange: 'Change image',
       imageStart: 'Start planning', imageUploading: 'Uploading your image…',
       imageBad: 'That image could not be read. Try a JPG, PNG or WEBP photo.',
+      catTitle: 'From the catalog', catAll: 'See all', catClose: 'Close the catalog', catOpen: 'Browse the catalog', catSearch: 'Search the catalog', catNone: 'Nothing matches “{q}”', pickMsg: 'I’m interested in: {p}',
     },
   }[LANG];
 
@@ -154,6 +156,16 @@
   var pasoImagen = false, imagen = null, errorImagen = null, subiendo = false;
   /** La plantilla de cada producto (/types/{code}): de ahí salen sus medidas por defecto. */
   var tipos = {}, pidiendoTipo = {};
+  /**
+   * El catálogo en el chat (el cajón «Del catálogo»): al planificar con catálogo
+   * empieza desplegado; con chat o desde una imagen no está a la vista, pero
+   * aparece filtrado cuando el visitante pregunta por las opciones.
+   * Se abre al ENVIAR, no mientras escribe: por lo que dijo el mensaje (frases de
+   * la consola o el nombre de un producto) o porque Tino lo puso en pantalla
+   * (ambos en local.catalogo); o con la pestaña del borde izquierdo
+   * (local.catAbierto: lo sacó a mano, o lo cerró con ×). `todoDe`: tocó «Ver todo» y recorre por categorías.
+   */
+  var todoDe = null, todosPedidos = false;
 
   function rid(n) {
     var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -269,6 +281,7 @@
   // Los íconos de las formas de planificar y del paso de la imagen.
   var LINEA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var ICONOS = {
+    search: LINEA + '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
     catalog: LINEA + '<rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/></svg>',
     chat: LINEA + '<path d="M20.5 11.6a8.4 8.4 0 0 1-12.2 7.5L3.5 20.5l1.4-4.6a8.4 8.4 0 1 1 15.6-4.3z"/><path d="M8.4 11.7h.01M12 11.7h.01M15.6 11.7h.01" stroke-width="2.6"/></svg>',
     image: LINEA + '<rect x="3" y="4" width="18" height="16" rx="2.6"/><circle cx="9" cy="10" r="1.8"/><path d="m21 15.5-4.6-4.6L7.5 20"/></svg>',
@@ -276,6 +289,11 @@
     check: LINEA + '<path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
     reiniciar: LINEA + '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>',
   };
+  // Fondo del render vacío: un patrón de íconos de línea (Tino, pérgola, lámpara, regla, planta,
+  // sofá, lápiz, casa, martillo) que se usa como máscara: toma el color del planificador, muy tenue.
+  var PATRON = '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 0 280 280" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(22 14) scale(1.1)" stroke-width="1.4"><path d="M16 3a10 10 0 1 1-10 10V3z"/><rect x="9.5" y="8" width="13" height="9.5" rx="3.5"/><circle cx="16.8" cy="12.7" r="1.7"/><rect x="10.5" y="24.5" width="11" height="10.5" rx="4"/><rect x="7" y="26" width="3" height="7.5" rx="1.5"/><rect x="22" y="19.5" width="3" height="7.5" rx="1.5" transform="rotate(25 23.5 27)"/><path d="M13.5 35.5v4.5M18.5 35.5v4.5"/></g><g transform="translate(116 22) scale(1.5)" stroke-width="1"><path d="M3 9l4-4h14l-4 4zM6.5 9l4-4M10 9l4-4M13.5 9l4-4M4 9v12M16 9v12M20.5 5.5V18"/></g><g transform="translate(214 4) scale(1.5)" stroke-width="1"><path d="M12 1v6M5 14a7 7 0 0 1 14 0zM10 14a2 2 0 0 0 4 0M12 19v2M7.6 17.6l-1.3 1.3M16.4 17.6l1.3 1.3"/></g><g transform="translate(48 104) rotate(-28 18 18) scale(1.5)" stroke-width="1"><rect x="2" y="8.5" width="20" height="7" rx="1.5"/><path d="M6 8.5v2.5M10 8.5v3.5M14 8.5v2.5M18 8.5v3.5"/></g><g transform="translate(148 100) scale(1.5)" stroke-width="1"><path d="M7.5 15h9l-1.2 7H8.7zM12 15V8.5M12 11.5C9 11.5 7 9.5 7 6.5c3 0 5 2 5 5zM12 9.5c0-3 2-5 5-5 0 3-2 5-5 5z"/></g><g transform="translate(226 110) scale(1.45)" stroke-width="1.03"><path d="M5 11.5V8.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 12.5a2 2 0 0 1 4 0V15h10v-2.5a2 2 0 0 1 4 0V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM5.5 19v2M18.5 19v2"/></g><g transform="translate(16 196) scale(1.45)" stroke-width="1.03"><path d="M15 4.5l4.5 4.5L9 19.5H4.5V15zM12.8 6.7l4.5 4.5"/></g><g transform="translate(106 194) scale(1.5)" stroke-width="1"><path d="M3 11l9-7 9 7M5.5 9.2V20h13V9.2M10 20v-5h4v5"/></g><g transform="translate(206 196) rotate(-38 18 18) scale(1.5)" stroke-width="1"><rect x="5" y="4" width="14" height="4.8" rx="1.2"/><rect x="10.8" y="8.8" width="2.4" height="12.2" rx="1.2"/></g><g stroke-width="1.3"><path d="M92 76v8M88 80h8"/><path d="M196 64v8M192 68h8"/><path d="M130 164v8M126 168h8"/><path d="M260 170v8M256 174h8"/><path d="M72 252v8M68 256h8"/></g><g fill="#000" stroke="none"><circle cx="24" cy="160" r="1.4"/><circle cx="180" cy="258" r="1.4"/><circle cx="262" cy="80" r="1.4"/><circle cx="104" cy="140" r="1.4"/></g></svg>';
+  var FONDO = 'url("data:image/svg+xml,' + encodeURIComponent(PATRON) + '") 0 0/280px 280px repeat';
+
   var CSS = [
     // Se aísla de los estilos del sitio salvo la tipografía, para que el bloque se vea de la página.
     ':host{all:initial;display:block;font-family:inherit}',
@@ -321,6 +339,13 @@
     '.chip:hover:not(:disabled){border-color:var(--c)}',
     '.chip.on{background:var(--c);border-color:var(--c);color:var(--on)}',
     '.tipos{display:flex;flex-direction:column;gap:10px}',
+    // El buscador de arriba del catálogo: busca en todas las categorías mientras escribe.
+    '.busca{display:flex;align-items:center;gap:8px;flex:none;margin:0 0 10px;padding:0 12px;height:38px;border:1px solid var(--line);border-radius:999px;',
+    'background:#fff;color:var(--muted);cursor:text;transition:border-color .2s ease,box-shadow .2s ease}',
+    '.busca:focus-within{border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}',
+    '.busca svg{width:16px;height:16px;flex:none}',
+    '.busca input{flex:1 1 auto;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:var(--ink);padding:0}',
+    '.busca input::placeholder{color:var(--muted)}.cajon .busca{margin:0}',
     // En el catálogo, chips compactos: muchas categorías caben sin ocupar medio panel.
     '.tipos .chips{gap:6px}.tipos .chip{padding:5px 10px;font-size:12.5px;border-radius:8px;line-height:1.3}',
     // La lista de productos de la categoría: foto, nombre y precio de referencia.
@@ -330,6 +355,36 @@
     '.prod img,.prod .ph{width:52px;height:52px;border-radius:9px;object-fit:cover;flex:none;background:linear-gradient(135deg,#dfe7ee,#efe6d8)}',
     '.prod .pt{min-width:0;display:flex;flex-direction:column;gap:2px}',
     '.prod b{font-size:14px;line-height:1.25;overflow-wrap:anywhere}.prod small{color:var(--muted);font-size:12px}',
+    // El catálogo en el chat (con chat o desde una imagen). En pantallas amplias, un cajón que
+    // entra por la izquierda sobre el escenario: el chat no se mueve mientras escribe.
+    '.body{position:relative}',
+    '.cajon{position:absolute;z-index:6;top:0;bottom:0;left:0;width:320px;max-width:44%;background:var(--bg);border-right:1px solid var(--line);',
+    'box-shadow:14px 0 34px rgba(31,27,23,.14);padding:18px 16px;display:flex;flex-direction:column;gap:12px;',
+    'transform:translateX(-104%);visibility:hidden;transition:transform .26s ease,visibility 0s linear .26s}',
+    '.cajon.on{transform:none;visibility:visible;transition:transform .26s ease}',
+    '.cajon .prods{flex:1 1 auto;min-height:0}',
+    // Sin renders el chat ocupa el centro: se corre para dejarle lugar al cajón.
+    '.center:not(.con-render)>.chat{transition:margin-left .26s ease}',
+    '.body.con-cajon>.center:not(.con-render)>.chat{margin-left:304px}',
+    // La pestaña para sacar el catálogo a mano: asoma por el borde izquierdo cuando el cursor se acerca.
+    '.asa{position:absolute;z-index:5;left:0;top:50%;width:28px;height:40px;margin-top:-20px;padding:0 3px 0 0;border:1px solid var(--line);border-left:0;',
+    'border-radius:0 999px 999px 0;background:#fff;color:var(--c);display:flex;align-items:center;justify-content:center;cursor:pointer;',
+    'box-shadow:3px 2px 10px rgba(31,27,23,.10);opacity:0;pointer-events:none;transform:translateX(-100%);',
+    'transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .22s ease,width .2s ease,background-color .2s ease}',
+    '.asa svg{width:15px;height:15px}.asa[hidden]{display:none}',
+    '.asa.asoma,.asa:focus-visible{opacity:1;pointer-events:auto;transform:none;outline:0}',
+    '.asa:hover,.asa:focus-visible{width:34px;background:var(--c-soft)}',
+    '@media (hover:none){.asa{opacity:.85;pointer-events:auto;transform:none}}',
+    '@media (prefers-reduced-motion:reduce){.cajon,.cajon.on,.center:not(.con-render)>.chat,.asa{transition:none}}',
+    '.vcab{display:flex;align-items:center;gap:8px;min-width:0}.vcab .lbl{margin:0;flex:none}',
+    '.vq{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}',
+    '.vcab .link{font-size:13px;white-space:nowrap}',
+    '.vcab .x{margin-left:auto;flex:none;width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:20px;line-height:1;padding:0}',
+    '.vcab .x:hover,.vcab .x:focus-visible{background:var(--c-soft);color:var(--ink);outline:0}',
+    '.vtipos{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0}',
+    '.vtipos .chips{gap:6px}.vtipos .chip{padding:5px 10px;font-size:12.5px;border-radius:8px;line-height:1.3}',
+    // En el teléfono va dentro del chat, encima de donde se escribe (ver @container abajo).
+    '.tira{display:none}',
     '.medir{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;background:var(--soft);border-radius:14px;padding:12px 14px}',
     '.medir .lbl{width:100%;margin:0}.medir label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}',
     '.medir input{width:96px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;color:var(--ink);background:#fff;outline:0}',
@@ -441,6 +496,9 @@
     '.render{position:relative;border-radius:16px;overflow:hidden;background:var(--soft);height:220px;display:flex;align-items:center;justify-content:center;text-align:center}',
     '.render.empty{border:1.5px dashed var(--line);background:#f6f1ea;padding:16px}',
     '.render.empty b{display:block;font-size:16px;margin-bottom:4px}.render.empty span{color:var(--muted);font-size:13px}',
+    // El patrón detrás, y un halo del color del fondo para que el texto se lea limpio encima.
+    ".render.empty::before{content:'';position:absolute;inset:0;pointer-events:none;background:var(--c);opacity:.1;-webkit-mask:" + FONDO + ';mask:' + FONDO + '}',
+    '.render .vacio{position:relative;padding:28px 44px;background:radial-gradient(closest-side,#f6f1ea 62%,rgba(246,241,234,0))}',
     '.render img{width:100%;height:100%;object-fit:cover;display:block}',
     // Precio y medidas de lo que está en pantalla, en una sola píldora (el punto es el semáforo).
     '.pildora{position:absolute;top:14px;left:14px;z-index:1;max-width:calc(100% - 80px);text-align:left;background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;color:var(--ink);display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}',
@@ -533,7 +591,17 @@
     // Angosto no hay espacio para superponer: el render arriba y el chat debajo.
     '.center.con-render{display:flex;flex-direction:column;gap:12px}.center.con-render>.render{height:260px}.center.con-render>.render.empty{padding-right:16px}',
     '.center.con-render>.chat{position:static;width:auto;height:auto;min-height:0;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:12px}',
-    '.center.con-render .log>:first-child{margin-top:0}}',
+    '.center.con-render .log>:first-child{margin-top:0}',
+    // Angosto: el catálogo en el chat es una tira de tarjetas que se desliza de lado, encima de donde se escribe.
+    '.cajon,.asa{display:none}.body.con-cajon>.center:not(.con-render)>.chat{margin-left:0}',
+    '.tira{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px}',
+    '.tira .vcab{gap:6px}.tira .vcab .x{width:28px;height:28px}',
+    '.tira .vtipos{gap:8px}.tira .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tira .chip{flex:none}',
+    '.tira .prods{flex:none;flex-direction:row;min-height:0;max-height:none;overflow-x:auto;overflow-y:hidden;gap:8px;padding:0 0 4px;scroll-snap-type:x proximity}',
+    '.tira .prod{flex:none;width:136px;flex-direction:column;align-items:stretch;gap:6px;scroll-snap-align:start}',
+    '.tira .prod img,.tira .prod .ph{width:100%;height:84px}',
+    '.tira .prod b{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '.tira .prods>.hint{margin:0}}',
   ].join('');
 
   // ── vista ───────────────────────────────────────────────────────────────
@@ -658,6 +726,9 @@
     // (con chat o desde una imagen, el agente busca los productos).
     var secTipo = el('div', 'sec cat');
     secTipo.appendChild(el('span', 'lbl', T.project));
+    // Fuera de ui.types: al repintar la lista no pierde el foco mientras escribe.
+    ui.buscaLado = crearBuscador(function () { pintarTipos(); });
+    secTipo.appendChild(ui.buscaLado.caja);
     ui.types = el('div', 'tipos');
     secTipo.appendChild(ui.types);
     left.appendChild(secTipo);
@@ -706,6 +777,34 @@
       chat.appendChild(ui.tray);
     }
     if (config.chat) {
+      // El catálogo en el chat: cajón a la izquierda en pantallas amplias, tira encima
+      // de donde se escribe en las angostas (el CSS muestra uno u otro). Con chat, al
+      // planificar con catálogo también es el cajón (desplegado al empezar).
+      ui.cajon = el('div', 'cajon');
+      // Buscar en el cajón lo deja abierto aunque la siguiente respuesta de Tino no traiga catálogo.
+      ui.buscaVivo = crearBuscador(function (texto) {
+        if (texto.trim()) { local.catAbierto = true; guardar(); }
+        pintarCatalogoVivo();
+      });
+      ui.tira = el('div', 'tira');
+      [ui.cajon, ui.tira].forEach(function (n) {
+        n.setAttribute('role', 'region');
+        n.setAttribute('aria-label', T.catTitle);
+        n.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); cerrarCatalogoVivo(); } });
+      });
+      ui.tira.hidden = true;
+      ui.cajon.inert = true;
+      chat.appendChild(ui.tira);
+      // Sacar el catálogo a mano: un icono pequeño que asoma al acercar el cursor al borde izquierdo.
+      ui.asa = el('button', 'asa');
+      ui.asa.type = 'button';
+      ui.asa.innerHTML = ICONOS.catalog;
+      ui.asa.title = T.catOpen;
+      ui.asa.setAttribute('aria-label', T.catOpen);
+      ui.asa.hidden = true;
+      ui.asa.addEventListener('click', abrirCatalogoVivo);
+    }
+    if (config.chat) {
       var ask = el('form', 'ask');
       if (conFoto) {
         ui.clip = el('button', 'clip');
@@ -724,11 +823,14 @@
       ui.input.setAttribute('aria-label', T.placeholder);
       ui.input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
+        else if (e.key === 'Escape' && catalogoAMostrar()) { e.preventDefault(); cerrarCatalogoVivo(); }
       });
       ui.input.addEventListener('input', function () {
         ui.input.style.height = 'auto';
         ui.input.style.height = Math.min(ui.input.scrollHeight, 140) + 'px';
       });
+      // Al empezar a escribir ya se cargan los productos: al enviar, el catálogo se abre filtrado por lo que dijo.
+      ui.input.addEventListener('focus', function () { if (catalogoEnChat()) cargarTodos(); });
       ui.send = el('button', 'send');
       ui.send.innerHTML = SEND;
       ui.send.title = T.send;
@@ -755,6 +857,12 @@
 
     body.appendChild(left);
     body.appendChild(center);
+    if (ui.cajon) {
+      body.appendChild(ui.cajon);
+      body.appendChild(ui.asa);
+      body.addEventListener('pointermove', asomar);
+      body.addEventListener('pointerleave', function () { ui.asa.classList.remove('asoma'); });
+    }
 
     var foot = el('footer', 'foot');
     ui.foot = foot;
@@ -806,9 +914,13 @@
     return m;
   }
 
-  /** El catálogo se ve solo al planificar con catálogo; con chat o imagen, la propuesta sale de la conversación. */
+  /**
+   * La columna del catálogo a la izquierda: al planificar con catálogo sin chat. Con chat
+   * el catálogo es el cajón (desplegado al planificar con catálogo); con chat o imagen,
+   * la propuesta sale de la conversación.
+   */
   function conCatalogo() {
-    return local.mode !== 'chat' && local.mode !== 'image';
+    return !ui.cajon && local.mode !== 'chat' && local.mode !== 'image';
   }
 
   /** Qué se ve: las formas de planificar, el paso de la imagen o el planificador. */
@@ -1071,6 +1183,7 @@
     pintarFoto();
     pintarRender();
     pintarContacto();
+    pintarCatalogoVivo();
     // Al final, con todo pintado (los cambios rápidos achican el chat): al último mensaje.
     ui.log.scrollTop = ui.log.scrollHeight;
     desvanecer();
@@ -1187,7 +1300,7 @@
       if (ver) { var acc = el('div', 'ract'); acc.appendChild(ver); ui.render.appendChild(acc); }
       return;
     }
-    var caja = el('div');
+    var caja = el('div', 'vacio');
     if (r && r.status === 'pending') {
       caja.appendChild(el('div', 'spin'));
       caja.appendChild(el('b', null, T.renderWait));
@@ -1549,6 +1662,11 @@
     ui.types.textContent = '';
     // Oculto, no se pinta ni se piden sus productos.
     if (!conCatalogo()) return;
+    var busca = ui.buscaLado.input.value;
+    if (terminosBusca(busca).length) {
+      ui.types.appendChild(resultados(busca, function (p) { elegirProducto(p, categoriaDe(p)); }));
+      return;
+    }
     var fijos = el('div', 'chips');
     (config.projectTypes || []).forEach(function (t) {
       var b = boton('chip' + (estado.projectType === t.code ? ' on' : ''), t.label, function () { elegirTipo(t.code); });
@@ -1587,21 +1705,26 @@
       lista.appendChild(el('p', 'hint', T.noProducts));
     }
     (ps || []).forEach(function (p) {
-      var on = estado.projectType === p.type;
-      var b = boton('prod' + (on ? ' on' : ''), null, function () { elegirProducto(p, actual.id); });
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.disabled = ocupado;
-      if (p.summary) b.title = p.summary;
-      var foto = el(p.image ? 'img' : 'span', p.image ? null : 'ph');
-      if (p.image) { foto.src = url(p.image); foto.alt = ''; foto.loading = 'lazy'; foto.decoding = 'async'; }
-      b.appendChild(foto);
-      var tx = el('span', 'pt');
-      tx.appendChild(el('b', null, p.name));
-      tx.appendChild(el('small', null, precioLista(p)));
-      b.appendChild(tx);
-      lista.appendChild(b);
+      lista.appendChild(tarjeta(p, function () { elegirProducto(p, actual.id); }));
     });
     ui.types.appendChild(lista);
+  }
+
+  /** Un producto de la lista: foto, nombre y precio de referencia. */
+  function tarjeta(p, accion) {
+    var on = estado.projectType === p.type;
+    var b = boton('prod' + (on ? ' on' : ''), null, accion);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.disabled = ocupado;
+    if (p.summary) b.title = p.summary;
+    var foto = el(p.image ? 'img' : 'span', p.image ? null : 'ph');
+    if (p.image) { foto.src = url(p.image); foto.alt = ''; foto.loading = 'lazy'; foto.decoding = 'async'; }
+    b.appendChild(foto);
+    var tx = el('span', 'pt');
+    tx.appendChild(el('b', null, p.name));
+    tx.appendChild(el('small', null, precioLista(p)));
+    b.appendChild(tx);
+    return b;
   }
 
   /** La categoría que se está viendo: la que eligió (si sigue en el planificador) o la primera. */
@@ -1649,6 +1772,317 @@
   }
 
   function porArea(u) { return /^(m²|m2|mt2|mts2|metros? cuadrados?)$/i.test(String(u || '').trim()); }
+
+  // ── el catálogo en el chat ─────────────────────────────────────────────
+  /** El cajón del catálogo: al planificar con catálogo siempre; con chat o desde una imagen, si la empresa lo deja ver ahí. */
+  function catalogoEnChat() {
+    return !!(ui.cajon && local.mode && (local.mode === 'catalog' || config.chatCatalog) && (config.categories || []).length);
+  }
+
+  /** Lo abrió a mano (o lo cerró): al planificar con catálogo empieza desplegado. */
+  function abiertoAMano() {
+    return local.catAbierto != null ? local.catAbierto : local.mode === 'catalog';
+  }
+
+  /** Palabras sin contenido para buscar (como PlannerBusqueda en el servidor: si cambia una, cambia la otra). */
+  var VACIAS = {};
+  ('de la el en un al lo se mi tu su es no si le ya me of in on to an or is it my at by ' +
+    'los las una uno unos unas del con sin para por que como mas muy hay son sus tus mis este esta estos estas ese esa algo algun alguna ' +
+    'otro otra otros otras tipo tipos tienen tiene tengo quiero queria busco necesito puedo pueden ver venden ' +
+    'the and for with you your have what any some want need show other others type types kind kinds')
+    .split(' ').forEach(function (w) { VACIAS[w] = true; });
+
+  /** «Pérgola» → «pergola». */
+  function normalizar(t) {
+    t = String(t || '').toLowerCase();
+    return (t.normalize ? t.normalize('NFD') : t).replace(/[\u0300-\u036f]/g, '');
+  }
+  function palabras(t) { return normalizar(t).split(/[^a-z0-9]+/).filter(Boolean); }
+  /** Las palabras que sirven para buscar: de 3 letras o más y con contenido. */
+  function terminos(t) {
+    var vistos = {};
+    return palabras(t).filter(function (w) { if (w.length < 3 || VACIAS[w] || vistos[w]) return false; vistos[w] = true; return true; });
+  }
+  /** Por el comienzo de la palabra («pérg» → «Pérgola»), y el plural con el singular. */
+  function coincide(t, w) {
+    if (w.indexOf(t) === 0) return true;
+    var sobra = t.slice(w.length);
+    return w.length >= 4 && t.indexOf(w) === 0 && (sobra === 's' || sobra === 'es');
+  }
+
+  /**
+   * Los productos que más palabras de la búsqueda cumplen; entre ellos, primero
+   * los que las tienen en el nombre o la categoría. Igual que el servidor.
+   */
+  function buscar(ts, lista) {
+    if (!ts.length) return [];
+    var puntos = [];
+    lista.forEach(function (p, i) {
+      var titulo = palabras(p.name + ' ' + (p.category || '')), resto = palabras(p.summary || '');
+      var cumple = 0, peso = 0, fuerte = false;
+      ts.forEach(function (t) {
+        if (titulo.some(function (w) { return coincide(t, w); })) { cumple++; peso += 2; if (t.length >= 4) fuerte = true; }
+        else if (resto.some(function (w) { return coincide(t, w); })) { cumple++; peso += 1; }
+      });
+      if (cumple) puntos.push({ p: p, cumple: cumple, peso: peso, i: i, fuerte: fuerte });
+    });
+    var mejor = 0;
+    puntos.forEach(function (x) { if (x.cumple > mejor) mejor = x.cumple; });
+    return puntos.filter(function (x) { return x.cumple === mejor; })
+      .sort(function (a, b) { return b.peso - a.peso || a.i - b.i; });
+  }
+
+  /**
+   * El buscador de arriba del catálogo: lupa, campo y (si hay texto) Esc lo vacía.
+   * Se crea una vez y se conserva entre repintados.
+   */
+  function crearBuscador(alCambiar) {
+    var caja = el('label', 'busca');
+    caja.innerHTML = ICONOS.search;
+    var input = el('input');
+    input.type = 'search';
+    input.placeholder = T.catSearch;
+    input.setAttribute('aria-label', T.catSearch);
+    input.maxLength = 80;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    // Al empezar a buscar ya están los productos de todas las categorías.
+    input.addEventListener('focus', cargarTodos);
+    input.addEventListener('input', function () { alCambiar(input.value); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !input.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      input.value = '';
+      alCambiar('');
+    });
+    caja.appendChild(input);
+    return { caja: caja, input: input };
+  }
+
+  /** Las palabras del buscador: desde 2 letras (escribe y ya filtra), sin las vacías. */
+  function terminosBusca(t) {
+    var vistos = {};
+    return palabras(t).filter(function (w) { if (w.length < 2 || VACIAS[w] || vistos[w]) return false; vistos[w] = true; return true; });
+  }
+
+  /** Lo que coincide con el buscador en todas las categorías (o por qué no hay nada). */
+  function resultados(texto, accion) {
+    var lista = el('div', 'prods');
+    var hallados = buscar(terminosBusca(texto), productosCargados());
+    hallados.forEach(function (x) { lista.appendChild(tarjeta(x.p, function () { accion(x.p); })); });
+    if (hallados.length) return lista;
+    var faltan = (config.categories || []).some(function (c) { return !productos[c.id] && !fallos[c.id]; });
+    if (faltan) cargarTodos();
+    lista.appendChild(el('p', 'hint', faltan ? T.loadingProducts : f(T.catNone, { q: texto.trim() })));
+    return lista;
+  }
+
+  /** La categoría de un producto ya cargado (para recordarla al elegirlo desde el buscador). */
+  function categoriaDe(p) {
+    var cats = config.categories || [];
+    for (var i = 0; i < cats.length; i++) {
+      var ps = productos[cats[i].id] || [];
+      for (var j = 0; j < ps.length; j++) if (ps[j].id === p.id) return cats[i].id;
+    }
+    return local.cat;
+  }
+
+  /** Los productos ya cargados de todas las categorías del planificador, sin repetir. */
+  function productosCargados() {
+    var out = [], vistos = {};
+    (config.categories || []).forEach(function (c) {
+      (productos[c.id] || []).forEach(function (p) { if (!vistos[p.id]) { vistos[p.id] = true; out.push(p); } });
+    });
+    return out;
+  }
+
+  /** Una vez por página: los productos de todas las categorías, para buscar mientras escribe. */
+  function cargarTodos() {
+    if (todosPedidos) return;
+    todosPedidos = true;
+    (config.categories || []).forEach(function (c) { if (!productos[c.id] && !fallos[c.id]) cargarProductos(c.id); });
+  }
+
+  /** Las palabras del texto que dijo el visitante (con sus tildes) que son de la búsqueda. */
+  function enSusPalabras(texto, ts) {
+    var quedan = {};
+    ts.forEach(function (t) { quedan[t] = true; });
+    return String(texto).split(/[^0-9A-Za-zÀ-ÖØ-öø-ÿ]+/).filter(function (w) {
+      var n = normalizar(w);
+      if (!quedan[n]) return false;
+      delete quedan[n];
+      return true;
+    }).join(' ');
+  }
+
+  /**
+   * El mensaje que envió: abre el catálogo si dice una de las frases de la
+   * consola («opciones», «qué tienen»…), filtrado por lo demás que escribió
+   * (o completo si nada coincide); o, si aún no eligió producto, cuando nombra
+   * uno o una categoría. null: no lo abre.
+   */
+  function analizar(texto) {
+    var dicho = ' ' + palabras(texto).join(' ') + ' ';
+    if (dicho.trim().length < 3) return null;
+    var pide = false, fuera = {};
+    (config.catalogWords || []).forEach(function (fr) {
+      var n = palabras(fr).join(' ');
+      if (n && dicho.indexOf(' ' + n + ' ') >= 0) { pide = true; n.split(' ').forEach(function (w) { fuera[w] = true; }); }
+    });
+    var ts = terminos(texto).filter(function (t) { return !fuera[t]; });
+    var hallados = buscar(ts, productosCargados());
+    if (pide) {
+      return hallados.length ? { q: enSusPalabras(texto, ts), productos: hallados.map(function (x) { return x.p; }) } : { q: null, productos: null };
+    }
+    if (estado && estado.projectType) return null;
+    var fuertes = hallados.filter(function (x) { return x.fuerte; });
+    return fuertes.length ? { q: enSusPalabras(texto, ts), productos: fuertes.map(function (x) { return x.p; }) } : null;
+  }
+
+  /**
+   * Qué catálogo se ve: el que abrió el último mensaje (por lo que dijo o porque
+   * Tino lo puso) y, si no hay, el que sacó a mano.
+   * {de, q, productos (null = recorrer por categorías), cat, clave}.
+   */
+  function catalogoAMostrar() {
+    if (!catalogoEnChat() || !estado) return null;
+    var m = null;
+    if (local.catalogo) {
+      var c = local.catalogo;
+      m = { de: 'tino', q: c.query || null, productos: c.products && c.products.length ? c.products : null, cat: c.category || null };
+    } else if (abiertoAMano()) m = { de: 'mano', q: null, productos: null, cat: null };
+    if (!m) return null;
+    m.clave = m.de + ':' + (m.q || '*') + ':' + (m.cat || '');
+    if (m.clave === todoDe) m.productos = null;
+    return m;
+  }
+
+  /** La categoría que se recorre en el catálogo del chat: la que eligió ahí, la que dijo Tino o la primera. */
+  function categoriaVivo(m) {
+    var cats = config.categories || [];
+    var id = local.catVivo != null ? local.catVivo : m.cat;
+    for (var i = 0; i < cats.length; i++) if (cats[i].id === id) return cats[i];
+    return cats[0] || null;
+  }
+
+  function pintarCatalogoVivo() {
+    if (!ui.cajon) return;
+    var m = catalogoAMostrar();
+    ui.body.classList.toggle('con-cajon', !!m);
+    ui.cajon.classList.toggle('on', !!m);
+    ui.cajon.inert = !m;
+    ui.tira.hidden = !m;
+    ui.asa.hidden = !!m || !catalogoEnChat();
+    if (!m) ui.buscaVivo.input.value = '';
+    if (ui.asa.hidden) ui.asa.classList.remove('asoma');
+    // Cerrado, el cajón conserva lo que tenía mientras sale de la pantalla.
+    if (!m) return;
+    [ui.cajon, ui.tira].forEach(function (destino) { llenarCatalogo(destino, m); });
+  }
+
+  function llenarCatalogo(destino, m) {
+    // El buscador (solo en el cajón) no se quita: perdería el foco mientras escribe.
+    var busca = destino === ui.cajon ? ui.buscaVivo : null;
+    [].slice.call(destino.childNodes).forEach(function (n) { if (!busca || n !== busca.caja) destino.removeChild(n); });
+    var texto = busca ? busca.input.value : '';
+    var buscando = terminosBusca(texto).length > 0;
+    var cab = el('div', 'vcab');
+    cab.appendChild(el('span', 'lbl', T.catTitle));
+    if (!buscando && m.productos && m.q) cab.appendChild(el('span', 'vq', '«' + m.q + '»'));
+    if (!buscando && m.productos) cab.appendChild(boton('link', T.catAll, function () { todoDe = m.clave; pintarCatalogoVivo(); }));
+    var x = boton('x', '×', cerrarCatalogoVivo);
+    x.setAttribute('aria-label', T.catClose);
+    x.title = T.catClose;
+    cab.appendChild(x);
+    destino.insertBefore(cab, destino.firstChild);
+    if (busca && busca.caja.parentNode !== destino) destino.appendChild(busca.caja);
+    if (buscando) { destino.appendChild(resultados(texto, elegirDelChat)); return; }
+    var lista = el('div', 'prods');
+    if (m.productos) {
+      m.productos.forEach(function (p) { lista.appendChild(tarjeta(p, function () { elegirDelChat(p); })); });
+      destino.appendChild(lista);
+      return;
+    }
+    // Sin filtro: por categorías, como en el catálogo de la izquierda.
+    var caja = el('div', 'vtipos');
+    var cats = config.categories || [];
+    var actual = categoriaVivo(m);
+    if (cats.length > 1) {
+      var fila = el('div', 'chips');
+      cats.forEach(function (c) {
+        var b = boton('chip' + (c.id === actual.id ? ' on' : ''), c.name, function () { local.catVivo = c.id; guardar(); pintarCatalogoVivo(); });
+        b.setAttribute('aria-pressed', c.id === actual.id ? 'true' : 'false');
+        fila.appendChild(b);
+      });
+      caja.appendChild(fila);
+    }
+    var ps = productos[actual.id];
+    if (!ps && fallos[actual.id]) {
+      lista.appendChild(el('p', 'hint', fallos[actual.id]));
+      lista.appendChild(boton('rbtn', T.retry, function () { fallos[actual.id] = null; cargarProductos(actual.id); pintar(); }));
+    } else if (!ps) {
+      cargarProductos(actual.id);
+      lista.appendChild(el('p', 'hint', T.loadingProducts));
+    } else if (!ps.length) {
+      lista.appendChild(el('p', 'hint', T.noProducts));
+    }
+    (ps || []).forEach(function (p) { lista.appendChild(tarjeta(p, function () { elegirDelChat(p); })); });
+    caja.appendChild(lista);
+    destino.appendChild(caja);
+  }
+
+  /** Distancia al borde izquierdo (px) a la que asoma la pestaña del catálogo. */
+  var ZONA_ASA = 64;
+
+  /** El cursor cerca del borde izquierdo: asoma la pestaña para sacar el catálogo. */
+  function asomar(e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (ui.asa.hidden) return;
+    var r = ui.body.getBoundingClientRect();
+    ui.asa.classList.toggle('asoma', e.clientX - r.left < ZONA_ASA || ui.asa.contains(e.target));
+  }
+
+  /** Tocó la pestaña: el catálogo completo, por categorías, hasta que lo cierre o elija. */
+  function abrirCatalogoVivo() {
+    if (!catalogoEnChat()) return;
+    local.catAbierto = true;
+    guardar();
+    cargarTodos();
+    pintarCatalogoVivo();
+    var x = ui.cajon.querySelector('.x');
+    if (x) x.focus();
+  }
+
+  /** × (o Esc): se cierra lo que se ve, hasta que otro mensaje (o la pestaña) lo vuelva a abrir. */
+  function cerrarCatalogoVivo() {
+    local.catalogo = null;
+    local.catAbierto = false;
+    guardar();
+    pintarCatalogoVivo();
+    if (ui.input && !ui.input.disabled) ui.input.focus();
+  }
+
+  /**
+   * Tocó un producto del catálogo del chat: queda elegido y se lo cuenta a Tino
+   * («Me interesa: …»), que sigue la conversación desde ahí.
+   */
+  function elegirDelChat(p) {
+    local.catalogo = null;
+    local.catAbierto = false;
+    // Con el precio: en el chat la lista no se carga al recargar la página (al cargarla, manda la de la lista).
+    local.prod = { type: p.type, name: p.name, unit: p.unit, image: p.image, price: p.price };
+    guardar();
+    var decir = f(T.pickMsg, { p: p.name });
+    if (estado.projectType === p.type) { enviar(decir); return; }
+    ocupar(true);
+    pedir('POST', ruta('/update'), { projectType: p.type }).then(function (res) {
+      if (!res.ok) { aplicar(res, function () {}); return; }
+      estado = res.data;
+      ocupado = false;
+      enviar(decir);
+    });
+  }
 
   /**
    * Las medidas del producto elegido: largo × fondo si se vende por m² (el
@@ -1876,6 +2310,16 @@
     if (texto == null) { ui.input.value = ''; ui.input.style.height = 'auto'; }
     local.messages.push({ from: 'me', text: valor });
     local.replies = [];
+    // Un mensaje escrito: lo que pidió ver completo ya no aplica y, si pregunta por
+    // las opciones (o nombra un producto antes de elegir uno), el catálogo se abre
+    // ya, filtrado, sin esperar a Tino. Con un botón o al elegir un producto, no.
+    var abrio = null;
+    if (texto == null) {
+      todoDe = null;
+      local.catVivo = null;
+      var a = catalogoEnChat() && config.chatCatalog ? analizar(valor) : null;
+      if (a) local.catalogo = abrio = { query: a.q, category: null, products: a.productos || [] };
+    }
     guardar();
     escribiendo = true;
     ocupar(true);
@@ -1884,6 +2328,9 @@
       aplicar(res, function (d) {
         (d.messages || []).forEach(function (m) { local.messages.push({ from: 'bot', text: m }); });
         local.replies = d.replies || [];
+        // Lo que Tino puso en pantalla en este turno manda; si no puso nada, queda el
+        // que abrió el mensaje o, si el mensaje no abrió ninguno, se cierra el que hubiera.
+        local.catalogo = catalogoEnChat() ? d.catalog || abrio : null;
         estado = d.state;
         guardar();
       });
@@ -2023,6 +2470,7 @@
 
   function empezarDeNuevo() {
     local = { session: null, messages: [], replies: [] };
+    todoDe = null;
     aviso = null;
     estado = null;
     if (consulta) { clearTimeout(consulta); consulta = null; }
