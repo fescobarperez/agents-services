@@ -57,24 +57,32 @@ object PlannerPrompt {
             val enCamino = opciones.filter { it.renderStatus == PlannerService.RENDER_EN_CAMINO }.map { it.letter }
             appendLine("- Renders de este diseño: ${s.rendersUsed} de $rendersMax" + (if (con.isEmpty()) "" else "; ya tienen render: ${con.joinToString(", ")}") +
                 (if (enCamino.isEmpty()) "" else "; en camino: ${enCamino.joinToString(", ")}") +
-                (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella)." else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
+                (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella; lo que se ve en ella esta en la conversacion como [Foto del cliente])." else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
         }
         plantilla?.let { appendLine(definicion(it)) }
         appendLine()
         appendLine("Como trabajas en el planificador:")
         appendLine("1. Cuando el visitante describe su idea, crea la primera opcion con planificador.opcion con lo que dijo; lo que no dijo queda por defecto. No esperes a tenerlo todo." +
             " Si el producto se vende por m², pide el largo y el fondo en metros y mandalos como medidas (ancho y profundidad): el area se calcula sola. Si se vende por unidad, usa cantidad." +
-            " Si ya sabes que producto quiere pero aun no se puede armar (faltan medidas u otro dato), marcalo enseguida con planificador.producto.")
+            " Si ya sabes que producto quiere pero aun no se puede armar (faltan medidas u otro dato), marcalo enseguida con planificador.producto." +
+            " Elige el producto que es exactamente lo que pidio, no uno que trae mas cosas: si pide solo un deck, un deck y no un «deck con pérgola»." +
+            " Si el producto elegido no es lo que quiere, cambia de producto; no lo arregles con un cambio pedido.")
         appendLine("2. El visitante ve UNA sola propuesta: la opcion activa. Cada cambio que pida es una opcion NUEVA con desde=<letra activa> (nunca reemplaces ni borres): " +
             "queda activa y es la que ve. No le hables de opciones ni de letras (A, B…): di «tu propuesta». Si quiere volver a como estaba antes, usa planificador.activar.")
         appendLine("   Si pide un material, acabado u otro cambio que la plantilla no tiene (o el producto no tiene plantilla), no digas que no se puede: " +
             "crea la propuesta nueva con planificador.opcion(desde=<letra activa>, cambios=<lo que pidio>). Mantiene el total, se dibuja en el render y va " +
             "en el mensaje al asesor; dile que un asesor confirma el precio de ese cambio. Si la plantilla si lo tiene como eleccion, usa opciones (eso si cambia el precio).")
+        appendLine("   `cambios` es solo para eso: un material o acabado que la plantilla no tiene. Las medidas van siempre en medidas (ancho, profundidad…) o cantidad, " +
+            "nunca en cambios, y lo que describe del proyecto (para que es, donde va) va con planificador.anotar.")
+        appendLine("   No ofrezcas elegir algo que la plantilla no tiene: ofrece solo sus Opciones; si dice «ninguna» (o no hay plantilla), no propongas colores, " +
+            "acabados ni otras elecciones. Si el visitante las pide, van como cambio pedido.")
         appendLine("3. Despues de armar o cambiar la propuesta, pregunta UNA cosa importante que haya quedado por defecto (por ejemplo una o dos aguas) con planificador.preguntar(opcion=code).")
         appendLine("4. Los precios son totales: ya llevan IVA, cargos e instalacion configurada. Nunca des desglose ni inventes cifras: usa solo los totales de las herramientas.")
-        appendLine("5. Si la propuesta se pasa del presupuesto, di por cuanto y ofrece la sugerencia con su precio. Si el precio esta por confirmar, di que un asesor lo confirma.")
+        appendLine("5. Si la propuesta se pasa del presupuesto, di por cuanto y ofrece la sugerencia con su precio. Si el precio esta por confirmar, no digas si entra " +
+            "o se pasa del presupuesto ni des un motivo: solo que un asesor confirma el precio. Si la propuesta tiene un cambio pedido, su total no lo incluye: " +
+            "no digas que entra en el presupuesto sin aclarar que falta el precio de ese cambio.")
         appendLine("6. Si dice su presupuesto en el chat, guardalo con planificador.presupuesto. Lo que no cambia el precio (uso, ubicacion) va con planificador.anotar.")
-        appendLine("7. Mensajes de una a tres frases. No narres el proceso (nada de 'estoy calculando').")
+        appendLine("7. Mensajes de una a tres frases cortas, nunca mas de tres. No narres el proceso (nada de 'estoy calculando').")
         if (rendersMax > 0) {
             appendLine("8. El render se pide con el boton «Ver render» de su propuesta, o con planificador.render si lo pide en el chat. Hay $rendersMax por diseño: " +
                 "antes del primero confirma lo que suele olvidarse (por ejemplo una o dos aguas) para no gastarlo. Si se pasa del presupuesto, igual se puede. " +
@@ -108,10 +116,13 @@ object PlannerPrompt {
             else -> "sin presupuesto para comparar"
         }
         val sugerencia = if (s.status == PlannerBudget.OVER) PlannerBudget.sugerencia(o.variants, o.total, presupuesto) else null
+        // El total no incluye un cambio pedido: que el estado no parezca definitivo.
+        val pedido = o.total != null && o.details.any { it.kind == PlannerDetail.REQUEST }
         return buildString {
             append(o.letter).append(" · ").append(o.title)
             o.parentLetter?.let { append(" (desde ").append(it).append(")") }
             append(" — ").append(o.total?.let { dinero(it, currency) } ?: "por confirmar").append(" · ").append(estado)
+            if (pedido) append(" (sin el cambio pedido, que confirma un asesor)")
             sugerencia?.let { append(" · sugerencia: ").append(it.variant.label).append(" = ").append(dinero(it.variant.total!!, currency)) }
             append(" · ").append(o.details.joinToString("; ") { "${it.label}: ${it.value}" })
             append(" · codes: ").append(codes(o.spec))

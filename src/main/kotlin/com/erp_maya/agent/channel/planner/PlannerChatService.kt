@@ -2,6 +2,7 @@ package com.erp_maya.agent.channel.planner
 
 import com.erp_maya.agent.api.dto.AgentEvent
 import com.erp_maya.agent.api.dto.ConversationRef
+import com.erp_maya.agent.api.dto.InputImage
 import com.erp_maya.agent.api.dto.TurnInput
 import com.erp_maya.agent.api.dto.TurnRequest
 import com.erp_maya.agent.api.security.CallerCredentials
@@ -9,6 +10,7 @@ import com.erp_maya.agent.api.service.AgentTurnService
 import com.erp_maya.agent.channel.web.WebException
 import com.erp_maya.agent.context.domain.AgentUnavailableException
 import com.erp_maya.agent.conversation.domain.TurnInProgressException
+import com.erp_maya.agent.vision.service.LectorImagenes
 import io.micronaut.context.annotation.Value
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
@@ -47,11 +49,21 @@ open class PlannerChatService(
         planner.limitar("pm:ip:$ip", porIp, "Vas muy rápido.")
         planner.limitar("pm:w:$llave", porWidget, "Hay mucha actividad.")
 
+        val clave = "planner:${s.id}:$id"
+        // La foto del espacio («a partir de una imagen» o la del clip) va con el
+        // primer mensaje despues de subirla o cambiarla: el turno la lee y en el
+        // historial la marca se cambia por su lectura, asi Tino la tiene presente
+        // en adelante sin volver a leerla. Como en el chat web.
+        val foto = planner.fotoSinLeer(w, s)
         val peticion = TurnRequest(
             channel = PlannerTools.CANAL,
             conversationRef = ConversationRef(externalId = s.id, account = PlannerService.cuenta(llave)),
-            input = TurnInput(type = "text", text = texto),
-            idempotencyKey = "planner:${s.id}:$id",
+            input = TurnInput(
+                type = "text",
+                text = if (foto != null) "${LectorImagenes.MARCA_FOTO} $texto" else texto,
+                images = foto?.let { listOf(InputImage(InputImage.SOURCE_WEB, it.id, it.mimeType, clave)) },
+            ),
+            idempotencyKey = clave,
         )
         // La empresa sale del planificador, no de lo que mande el navegador.
         val caller = CallerCredentials(clientId = CLIENTE, tenantId = w.tenantId, scopes = emptySet())
@@ -63,6 +75,7 @@ open class PlannerChatService(
         } catch (e: TurnInProgressException) {
             throw WebException(409, "BUSY", "Estoy respondiendo tu mensaje anterior.")
         }
+        if (foto != null) planner.fotoLeida(s, foto.id)
         planner.tocar(w, s)
 
         val textos = respuesta.events.filterIsInstance<AgentEvent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() }

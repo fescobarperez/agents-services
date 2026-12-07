@@ -175,11 +175,13 @@ open class AgentTurnService(
         // Fotos: se leen ANTES del bucle y llegan al modelo como texto. En el
         // historial la marca de cada foto se cambia por su lectura; la imagen
         // no se guarda en ningun lado.
-        // Solo WhatsApp (media id de Meta) y el chat web (web_media, ya
-        // validada por el canal) mandan fotos: un llamante externo no puede
-        // pedir que se baje media con nuestro token.
+        // Solo WhatsApp (media id de Meta), el chat web y el planificador
+        // (web_media, ya validada por el canal: la foto del espacio de la
+        // sesion) mandan fotos: un llamante externo no puede pedir que se
+        // baje media con nuestro token.
         val fotosDelCanal = request.input.images?.takeIf {
-            it.isNotEmpty() && (contexto.channel.kind == CANAL_WHATSAPP || contexto.channel.kind == CANAL_WEB)
+            it.isNotEmpty() && (contexto.channel.kind == CANAL_WHATSAPP || contexto.channel.kind == CANAL_WEB ||
+                (contexto.channel.kind == CANAL_PLANNER && it.all { f -> f.source == InputImage.SOURCE_WEB }))
         }
         val lectura = fotosDelCanal?.let { fotos ->
             lector.leer(contexto, playbook, fotos, request.input.text).also { r ->
@@ -525,6 +527,8 @@ open class AgentTurnService(
         const val CANAL_WHATSAPP = "whatsapp"
         const val CANAL_WEB = "web"
         const val CANAL_ERP = "erp"
+        /** El planificador por presupuesto (PlannerTools.CANAL). */
+        const val CANAL_PLANNER = "planner"
         const val ESCALADO_LIMITE = "AI_LIMIT"
         const val AVISO_LIMITE_INTERNO =
             "La empresa ya usó los mensajes de IA de su plan este mes. Para seguir usando el asistente, contacta a Stackline."

@@ -67,6 +67,27 @@ class PlannerPromptTest {
     }
 
     @Test
+    fun `con un cambio pedido el estado aclara que el total no lo incluye`() {
+        val base = opcion("B", "16400.00", "A")
+        val conCambio = base.copy(details = base.details + PlannerDetail("pedido", "Cambio pedido (precio por confirmar)", "techo de policarbonato", PlannerDetail.REQUEST))
+        val l = PlannerPrompt.linea(conCambio, q("20000"), q("90"), "GTQ")
+        assertTrue(l.contains("encaja, sobran Q 3,600 (sin el cambio pedido, que confirma un asesor)"), l)
+        assertFalse(PlannerPrompt.linea(base, q("20000"), q("90"), "GTQ").contains("sin el cambio pedido"))
+    }
+
+    @Test
+    fun `las reglas que Tino rompio en las pruebas estan en el prompt`() {
+        val t = PlannerPrompt.texto(w, sesion("60000"), emptyList(), pergola(), "GTQ")
+        // Con precio por confirmar no dice si entra ni inventa el motivo.
+        assertTrue(t.contains("Si el precio esta por confirmar, no digas si entra o se pasa del presupuesto ni des un motivo"), t)
+        // Las medidas no van como cambio pedido ni se ofrecen elecciones que la plantilla no tiene.
+        assertTrue(t.contains("Las medidas van siempre en medidas (ancho, profundidad…) o cantidad, nunca en cambios"), t)
+        assertTrue(t.contains("No ofrezcas elegir algo que la plantilla no tiene"), t)
+        assertTrue(t.contains("si pide solo un deck, un deck y no un «deck con pérgola»"), t)
+        assertTrue(t.contains("nunca mas de tres"), t)
+    }
+
+    @Test
     fun `montos con simbolo y centavos solo si los hay`() {
         assertEquals("Q 16,400", PlannerPrompt.dinero(q("16400.00"), "GTQ"))
         assertEquals("Q 1,250.50", PlannerPrompt.dinero(q("1250.5"), "GTQ"))

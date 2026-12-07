@@ -324,6 +324,40 @@ class PlannerChatFlowTest {
     }
 
     @Test
+    fun `Tino recibe la foto del espacio una sola vez, en el primer mensaje despues de subirla`() {
+        habilitarRenders(3)
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.subirFoto(llave, ORIGEN, ip, s.session, PlannerPhotoIn(fotoPng(), "patio.png"))
+
+        modelo.programar(texto("Veo tu patio: una pérgola junto a la casa le queda bien."))
+        val primero = id()
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(primero, "¿Qué me recomiendas para este espacio?"))
+        // El mensaje lleva la foto: en el historial su marca queda con la lectura (o con por que no se leyo).
+        val cuerpo = consultarTexto("SELECT body FROM messages WHERE external_id = 'planner:${s.session}:$primero'")
+        assertTrue(cuerpo.startsWith(MARCA), cuerpo)
+        assertTrue(cuerpo.endsWith("¿Qué me recomiendas para este espacio?"), cuerpo)
+        assertEquals(1, sesiones.eventos(s.session).count { it == PlannerSessionRepository.EV_FOTO_LEIDA })
+
+        // El siguiente ya no la manda: Tino la tiene en la conversacion.
+        modelo.programar(texto("Claro, de 4 por 3."))
+        val segundo = id()
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(segundo, "¿Y de 4 por 3?"))
+        assertEquals("¿Y de 4 por 3?", consultarTexto("SELECT body FROM messages WHERE external_id = 'planner:${s.session}:$segundo'"))
+        // Lo que dijo el visitante (el prompt del sistema tambien nombra la marca).
+        val dicho = modelo.recibidos.last().messages.filter { it.role == com.erp_maya.agent.model.domain.Role.USER }
+            .joinToString("\n") { it.content.orEmpty() }
+        assertEquals(1, Regex(Regex.escape(MARCA)).findAll(dicho).count(), dicho)
+
+        // Otra foto: el siguiente mensaje la lleva.
+        planner.subirFoto(llave, ORIGEN, ip, s.session, PlannerPhotoIn(fotoPng(), "frente.png"))
+        modelo.programar(texto("Con esta foto se ve mejor."))
+        val tercero = id()
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(tercero, "Mira esta otra"))
+        assertTrue(consultarTexto("SELECT body FROM messages WHERE external_id = 'planner:${s.session}:$tercero'").startsWith(MARCA))
+        assertEquals(2, sesiones.eventos(s.session).count { it == PlannerSessionRepository.EV_FOTO_LEIDA })
+    }
+
+    @Test
     fun `con foto del espacio el render sale sobre ella`() {
         habilitarRenders(3)
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
@@ -498,12 +532,18 @@ class PlannerChatFlowTest {
         dataSourceResolver.resolve(dataSource).connection.use { con -> con.createStatement().use { it.execute(sql) } }
     }
 
+    private fun consultarTexto(sql: String): String =
+        dataSourceResolver.resolve(dataSource).connection.use { con ->
+            con.createStatement().use { st -> st.executeQuery(sql).use { rs -> assertTrue(rs.next(), sql); rs.getString(1) } }
+        }
+
     private fun consultarLargo(sql: String): Long =
         dataSourceResolver.resolve(dataSource).connection.use { con ->
             con.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getLong(1) } }
         }
 
     private companion object {
+        val MARCA = com.erp_maya.agent.vision.service.LectorImagenes.MARCA_FOTO
         const val TENANT = 7701L
         const val ORIGEN = "https://www.maderaviva.com"
     }

@@ -1,0 +1,25 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Tino ve la foto del espacio: va con el primer mensaje del chat despues
+  # de subirla o cambiarla, y su lectura queda en la conversacion. El evento
+  # photo_read (con el id de la foto) evita leerla otra vez.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 260-planner-events-photo-read
+      author: stackline
+      comment: Evento photo_read, la foto del espacio que ya llego a Tino.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE planner_events DROP CONSTRAINT ck_planner_events_kind;
+              ALTER TABLE planner_events ADD CONSTRAINT ck_planner_events_kind CHECK (kind IN
+                ('session_started', 'budget_changed', 'type_changed', 'note_changed', 'option_created', 'option_activated',
+                 'photo_uploaded', 'render_requested', 'contact_requested', 'photo_read'));
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM planner_events WHERE kind = 'photo_read';
+              ALTER TABLE planner_events DROP CONSTRAINT ck_planner_events_kind;
+              ALTER TABLE planner_events ADD CONSTRAINT ck_planner_events_kind CHECK (kind IN
+                ('session_started', 'budget_changed', 'type_changed', 'note_changed', 'option_created', 'option_activated',
+                 'photo_uploaded', 'render_requested', 'contact_requested'));

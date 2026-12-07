@@ -246,6 +246,20 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         if (mediaId != null) evento(sessionId, EV_FOTO, mapOf("media" to mediaId))
     }
 
+    /** ¿Tino ya vio esta foto del espacio? Se le muestra una sola vez: su lectura queda en la conversacion. */
+    @Transactional(readOnly = true)
+    open fun fotoLeida(sessionId: String, mediaId: String): Boolean =
+        jdbc.prepareStatement(
+            "SELECT 1 FROM planner_events WHERE session_id = ? AND kind = ? AND data->>'media' = ? LIMIT 1",
+        ) { st ->
+            st.setString(1, sessionId); st.setString(2, EV_FOTO_LEIDA); st.setString(3, mediaId)
+            st.executeQuery().next()
+        }
+
+    /** Tino recibio la foto del espacio en un turno. */
+    @Transactional
+    open fun marcarFotoLeida(sessionId: String, mediaId: String) = evento(sessionId, EV_FOTO_LEIDA, mapOf("media" to mediaId))
+
     /**
      * Renders del diseño que cuentan contra el tope: cada uno pedido (tambien
      * otra imagen de la misma opcion); uno fallido se descuenta.
@@ -416,6 +430,8 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         const val EV_OPCION = "option_created"
         const val EV_ACTIVA = "option_activated"
         const val EV_FOTO = "photo_uploaded"
+        /** La foto del espacio llego a Tino (se leyo en un turno de la conversacion). */
+        const val EV_FOTO_LEIDA = "photo_read"
         const val EV_RENDER = "render_requested"
         const val EV_CONTACTO = "contact_requested"
 

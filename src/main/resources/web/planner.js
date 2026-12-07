@@ -54,6 +54,7 @@
       renderHere: 'Tu render aparece aquí', renderHint: 'Confirma los detalles y toca «Ver render».', renderHintFirst: 'Aparece cuando armes tu propuesta.',
       renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Intenta de nuevo.',
       pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}', pillReview: 'un asesor confirma el precio',
+      pillRequest: '+ cambio por confirmar',
       backChip: 'Volver al presupuesto: {c} ({t})', closerChip: 'Acercarte al presupuesto: {c} ({t})',
       seeRender: 'Ver render', retry: 'Reintentar', anotherRender: 'Otra imagen',
       illustrative: 'Render ilustrativo', renderAlt: 'Render ilustrativo de tu propuesta',
@@ -101,6 +102,7 @@
       renderHere: 'Your render shows up here', renderHint: 'Confirm the details and tap “See render”.', renderHintFirst: 'It shows up once you build your proposal.',
       renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Please try again.',
       pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget', pillReview: 'an advisor confirms the price',
+      pillRequest: '+ change to be confirmed',
       backChip: 'Back to budget: {c} ({t})', closerChip: 'Closer to budget: {c} ({t})',
       seeRender: 'See render', retry: 'Retry', anotherRender: 'Another image',
       illustrative: 'Illustrative render', renderAlt: 'Illustrative render of your proposal',
@@ -141,6 +143,10 @@
   /** Lo de este navegador: la sesión, la conversación y las respuestas rápidas. */
   var local = leer();
   var ocupado = false;
+  /** El presupuesto que escribió mientras había algo en curso: se guarda al terminar. */
+  var presupuestoPendiente = null;
+  /** Si está apretando un botón del planificador, y qué hacer al soltarlo. */
+  var pulsando = false, trasSoltar = null;
   var escribiendo = false;
   var aviso = null;
   /** Mientras un render está en camino se consulta el estado cada pocos segundos. */
@@ -366,6 +372,10 @@
     // Sin renders el chat ocupa el centro: se corre para dejarle lugar al cajón.
     '.center:not(.con-render)>.chat{transition:margin-left .26s ease}',
     '.body.con-cajon>.center:not(.con-render)>.chat{margin-left:304px}',
+    // Con render, la píldora de precio va sobre él, arriba a la izquierda: se corre con el cajón para que no la tape
+    // (320px del cajón menos los 24px de margen de la columna, más su separación de 14px).
+    '.render .pildora{transition:left .26s ease,max-width .26s ease}',
+    '.body.con-cajon .render .pildora{left:310px;max-width:calc(100% - 376px)}',
     // La pestaña para sacar el catálogo a mano: asoma por el borde izquierdo cuando el cursor se acerca.
     '.asa{position:absolute;z-index:5;left:0;top:50%;width:28px;height:40px;margin-top:-20px;padding:0 3px 0 0;border:1px solid var(--line);border-left:0;',
     'border-radius:0 999px 999px 0;background:#fff;color:var(--c);display:flex;align-items:center;justify-content:center;cursor:pointer;',
@@ -375,7 +385,7 @@
     '.asa.asoma,.asa:focus-visible{opacity:1;pointer-events:auto;transform:none;outline:0}',
     '.asa:hover,.asa:focus-visible{width:34px;background:var(--c-soft)}',
     '@media (hover:none){.asa{opacity:.85;pointer-events:auto;transform:none}}',
-    '@media (prefers-reduced-motion:reduce){.cajon,.cajon.on,.center:not(.con-render)>.chat,.asa{transition:none}}',
+    '@media (prefers-reduced-motion:reduce){.cajon,.cajon.on,.center:not(.con-render)>.chat,.asa,.render .pildora{transition:none}}',
     '.vcab{display:flex;align-items:center;gap:8px;min-width:0}.vcab .lbl{margin:0;flex:none}',
     '.vq{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}',
     '.vcab .link{font-size:13px;white-space:nowrap}',
@@ -600,7 +610,7 @@
     '.center.con-render>.chat{position:static;width:auto;height:auto;min-height:0;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:12px}',
     '.center.con-render .log>:first-child{margin-top:0}',
     // Angosto: el catálogo en el chat es una tira de tarjetas que se desliza de lado, encima de donde se escribe.
-    '.cajon,.asa{display:none}.body.con-cajon>.center:not(.con-render)>.chat{margin-left:0}',
+    '.cajon,.asa{display:none}.body.con-cajon>.center:not(.con-render)>.chat{margin-left:0}.body.con-cajon .render .pildora{left:14px;max-width:calc(100% - 80px)}',
     '.tira{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px}',
     '.tira .vcab{gap:6px}.tira .vcab .x{width:28px;height:28px}',
     '.tira .vtipos{gap:8px}.tira .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tira .chip{flex:none}',
@@ -626,6 +636,46 @@
     b.addEventListener('click', function () { if (!ocupado) accion(); });
     return b;
   }
+  /**
+   * Un botón que solo cambia lo que se ve (una categoría del catálogo): no le
+   * pide nada al servidor que choque con lo que está en curso, así que funciona
+   * aunque el planificador esté ocupado guardando o esperando a Tino.
+   */
+  function botonLibre(cls, texto, accion) {
+    var b = el('button', cls, texto);
+    b.type = 'button';
+    b.addEventListener('click', accion);
+    return b;
+  }
+
+  function soltar() {
+    pulsando = false;
+    if (!trasSoltar) return;
+    var hacer = trasSoltar;
+    trasSoltar = null;
+    setTimeout(hacer, 0);
+  }
+
+  /**
+   * El monto como se escribe: miles con coma y, después del primer punto, hasta
+   * dos decimales («25000.5» → «25,000.5»). Antes el punto se borraba y
+   * «25000.50» quedaba en Q 2,500,050.
+   */
+  function textoMonto(valor) {
+    var s = String(valor || '');
+    var i = s.indexOf('.');
+    var entero = (i < 0 ? s : s.slice(0, i)).replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
+    if (i < 0) return entero ? Number(entero).toLocaleString('en-US') : '';
+    var dec = s.slice(i + 1).replace(/[^\d]/g, '').slice(0, 2);
+    return (entero ? Number(entero).toLocaleString('en-US') : '0') + '.' + dec;
+  }
+
+  /** El número de lo que escribió en el presupuesto («25,000.50» → 25000.5); 0 si no hay. */
+  function montoDe(valor) {
+    var t = textoMonto(valor).replace(/,/g, '');
+    var n = Number(t);
+    return isFinite(n) ? n : 0;
+  }
 
   function montar() {
     var destino = document.querySelector(script.getAttribute('data-target') || '');
@@ -638,6 +688,10 @@
     if (destino) destino.appendChild(host);
     else script.parentNode.insertBefore(host, script.nextSibling);
     root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    root.addEventListener('pointerdown', function () { pulsando = true; }, true);
+    // Al soltar fuera del planificador también termina; el clic ya se despachó cuando corre trasSoltar.
+    window.addEventListener('pointerup', soltar, true);
+    window.addEventListener('pointercancel', soltar, true);
 
     var color = ACCENT || (/^#[0-9a-f]{6}$/i.test(config.accent || '') ? config.accent : '#8B6549');
     var style = el('style'); style.textContent = CSS; root.appendChild(style);
@@ -671,15 +725,20 @@
     var money = el('div', 'money');
     money.appendChild(el('span', null, simbolo()));
     ui.budget = el('input');
-    ui.budget.inputMode = 'numeric';
+    // Con punto decimal (Q 25,000.50): el teclado del teléfono lo trae.
+    ui.budget.inputMode = 'decimal';
     ui.budget.autocomplete = 'off';
     ui.budget.id = 'pl-budget';
     ui.budget.title = T.budgetHint;
-    ui.budget.addEventListener('input', function () {
-      var limpio = ui.budget.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
-      ui.budget.value = limpio ? Number(limpio).toLocaleString('en-US') : '';
+    ui.budget.addEventListener('input', function () { ui.budget.value = textoMonto(ui.budget.value); });
+    // Guardar repinta el planificador: si la persona soltó el campo apretando un botón
+    // (una categoría, por ejemplo) y ese botón se reemplaza antes de que suelte, el clic
+    // se pierde. Mientras aprieta, se guarda al soltar, después de su clic.
+    ui.budget.addEventListener('change', function () {
+      var valor = ui.budget.value;
+      if (pulsando) trasSoltar = function () { guardarPresupuesto(valor); };
+      else guardarPresupuesto(valor);
     });
-    ui.budget.addEventListener('change', guardarPresupuesto);
     ui.budget.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.budget.blur(); } });
     money.appendChild(ui.budget);
     presu.appendChild(lbl);
@@ -1366,7 +1425,9 @@
     var o = activa();
     var partes = [], estadoClase = '', titulo = '';
     if (o) {
-      partes.push(o.total != null ? dinero(o.total) : T.priceReview);
+      // Un cambio fuera de la plantilla no está en el total: que no parezca que «sobra».
+      var pedido = (o.details || []).some(function (d) { return d.kind === 'request'; });
+      partes.push(o.total != null ? dinero(o.total) + (pedido ? ' ' + T.pillRequest : '') : T.priceReview);
       var m = medidasActuales(o);
       if (m) partes.push(m);
       var b = o.budget || {};
@@ -1683,7 +1744,8 @@
 
   function pintarPresupuesto() {
     if (root.activeElement === ui.budget) return;
-    ui.budget.value = estado.budget != null ? Number(estado.budget).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
+    var monto = presupuestoPendiente != null ? presupuestoPendiente : estado.budget;
+    ui.budget.value = monto != null ? Number(monto).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
   }
 
   function pintarTipos() {
@@ -1710,7 +1772,7 @@
     if (cats.length > 1 || fijos.childNodes.length) {
       var fila = el('div', 'chips');
       cats.forEach(function (c) {
-        var b = boton('chip' + (c.id === actual.id ? ' on' : ''), c.name, function () {
+        var b = botonLibre('chip' + (c.id === actual.id ? ' on' : ''), c.name, function () {
           local.cat = c.id;
           guardar();
           pintar();
@@ -1847,12 +1909,12 @@
     var puntos = [];
     lista.forEach(function (p, i) {
       var titulo = palabras(p.name + ' ' + (p.category || '')), resto = palabras(p.summary || '');
-      var cumple = 0, peso = 0, fuerte = false;
+      var cumple = 0, peso = 0, fuerte = false, usados = [];
       ts.forEach(function (t) {
-        if (titulo.some(function (w) { return coincide(t, w); })) { cumple++; peso += 2; if (t.length >= 4) fuerte = true; }
-        else if (resto.some(function (w) { return coincide(t, w); })) { cumple++; peso += 1; }
+        if (titulo.some(function (w) { return coincide(t, w); })) { cumple++; peso += 2; usados.push(t); if (t.length >= 4) fuerte = true; }
+        else if (resto.some(function (w) { return coincide(t, w); })) { cumple++; peso += 1; usados.push(t); }
       });
-      if (cumple) puntos.push({ p: p, cumple: cumple, peso: peso, i: i, fuerte: fuerte });
+      if (cumple) puntos.push({ p: p, cumple: cumple, peso: peso, i: i, fuerte: fuerte, usados: usados });
     });
     var mejor = 0;
     puntos.forEach(function (x) { if (x.cumple > mejor) mejor = x.cumple; });
@@ -1932,6 +1994,19 @@
     (config.categories || []).forEach(function (c) { if (!productos[c.id] && !fallos[c.id]) cargarProductos(c.id); });
   }
 
+  /**
+   * Las palabras de la búsqueda que encontraron algo en estos resultados: el
+   * título del catálogo dice «deck madera terraza», no todo el mensaje («Hola,
+   * un deck de madera para la terraza de 20 metros, unos 30 mil quetzales»).
+   */
+  function usadosEn(hallados) {
+    var vistos = {}, out = [];
+    hallados.forEach(function (x) {
+      (x.usados || []).forEach(function (t) { if (!vistos[t]) { vistos[t] = true; out.push(t); } });
+    });
+    return out;
+  }
+
   /** Las palabras del texto que dijo el visitante (con sus tildes) que son de la búsqueda. */
   function enSusPalabras(texto, ts) {
     var quedan = {};
@@ -1961,11 +2036,11 @@
     var ts = terminos(texto).filter(function (t) { return !fuera[t]; });
     var hallados = buscar(ts, productosCargados());
     if (pide) {
-      return hallados.length ? { q: enSusPalabras(texto, ts), productos: hallados.map(function (x) { return x.p; }) } : { q: null, productos: null };
+      return hallados.length ? { q: enSusPalabras(texto, usadosEn(hallados)), productos: hallados.map(function (x) { return x.p; }) } : { q: null, productos: null };
     }
     if (estado && estado.projectType) return null;
     var fuertes = hallados.filter(function (x) { return x.fuerte; });
-    return fuertes.length ? { q: enSusPalabras(texto, ts), productos: fuertes.map(function (x) { return x.p; }) } : null;
+    return fuertes.length ? { q: enSusPalabras(texto, usadosEn(fuertes)), productos: fuertes.map(function (x) { return x.p; }) } : null;
   }
 
   /**
@@ -2039,7 +2114,7 @@
     if (cats.length > 1) {
       var fila = el('div', 'chips');
       cats.forEach(function (c) {
-        var b = boton('chip' + (c.id === actual.id ? ' on' : ''), c.name, function () { local.catVivo = c.id; guardar(); pintarCatalogoVivo(); });
+        var b = botonLibre('chip' + (c.id === actual.id ? ' on' : ''), c.name, function () { local.catVivo = c.id; guardar(); pintarCatalogoVivo(); });
         b.setAttribute('aria-pressed', c.id === actual.id ? 'true' : 'false');
         fila.appendChild(b);
       });
@@ -2272,6 +2347,11 @@
   // ── acciones ────────────────────────────────────────────────────────────
   function ocupar(si) {
     ocupado = si;
+    if (!si && presupuestoPendiente != null) {
+      var n = presupuestoPendiente;
+      presupuestoPendiente = null;
+      if (guardarPresupuesto(String(n))) return;
+    }
     pintar();
   }
 
@@ -2290,11 +2370,16 @@
     ocupar(false);
   }
 
-  function guardarPresupuesto() {
-    var n = Number(ui.budget.value.replace(/[^\d]/g, ''));
-    if (!n || (estado.budget != null && Number(estado.budget) === n)) { pintarPresupuesto(); return; }
+  /** Guarda el presupuesto escrito; true si salió la petición. */
+  function guardarPresupuesto(valor) {
+    var n = montoDe(valor != null ? valor : ui.budget.value);
+    if (!n || (estado.budget != null && Number(estado.budget) === n)) { pintarPresupuesto(); return false; }
+    // Con algo en curso (Tino, otra opción), se guarda al terminar: dos respuestas
+    // en carrera dejarían en pantalla la que llegue última, quizá sin el monto nuevo.
+    if (ocupado) { presupuestoPendiente = n; pintarPresupuesto(); return false; }
     ocupar(true);
     pedir('POST', ruta('/update'), { budget: n }).then(function (res) { aplicar(res, function (d) { estado = d; }); });
+    return true;
   }
 
   function elegirTipo(code) {

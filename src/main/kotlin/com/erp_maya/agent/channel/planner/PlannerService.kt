@@ -3,6 +3,7 @@ package com.erp_maya.agent.channel.planner
 import com.erp_maya.agent.channel.web.WebCarts
 import com.erp_maya.agent.channel.web.WebChatService
 import com.erp_maya.agent.channel.web.WebMediaArchivo
+import com.erp_maya.agent.channel.web.WebMediaDatos
 import com.erp_maya.agent.channel.web.WebMediaRepository
 import com.erp_maya.agent.channel.web.WebException
 import com.erp_maya.agent.channel.web.WebFirma
@@ -363,6 +364,18 @@ open class PlannerService(
         sesiones.guardarFoto(s.id, id, vence(w))
         return estado(w, sesion(w, sid))
     }
+
+    /**
+     * La foto del espacio que Tino todavia no vio: la que subio o cambio despues
+     * de su ultimo mensaje. Null si no hay foto, ya la vio o vencio.
+     */
+    open fun fotoSinLeer(w: PlannerWidget, s: PlannerSessionRow): WebMediaDatos? {
+        val id = s.photoMediaId ?: return null
+        if (sesiones.fotoLeida(s.id, id)) return null
+        return media.leerDatos(id)?.takeIf { it.widgetKey == w.publicKey }
+    }
+
+    open fun fotoLeida(s: PlannerSessionRow, mediaId: String) = sesiones.marcarFotoLeida(s.id, mediaId)
 
     /** «Ver render» de una opcion. Ademas del tope del diseño, un tope tecnico por dia (IP y planificador). */
     open fun pedirRender(llave: String, origin: String?, ip: String, sid: String, letra: String): PlannerStateView {
