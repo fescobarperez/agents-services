@@ -42,6 +42,19 @@ class ImagenServiceTest {
     }
 
     @Test
+    fun `la miniatura de un render queda chica y liviana para la vista previa de WhatsApp`() {
+        val m = servicio.miniatura(png(1536, 1024))
+        assertEquals("image/jpeg", m.mimeType)
+        val leida = ImageIO.read(ByteArrayInputStream(m.bytes))
+        assertEquals(ImagenService.LADO_MINIATURA, leida.width)
+        assertEquals(533, leida.height)
+        assertTrue(m.bytes.size < 250_000, "${m.bytes.size} bytes")
+        // Ya chica y liviana: tal cual.
+        val chica = png(600, 400)
+        assertSame(chica, servicio.miniatura(chica).bytes)
+    }
+
+    @Test
     fun `rechaza lo que no es imagen y lo que pasa del tope`() {
         assertThrows(ImagenNoSoportadaException::class.java) { servicio.preparar("%PDF-1.7 hola".toByteArray()) }
         assertThrows(ImagenNoSoportadaException::class.java) {

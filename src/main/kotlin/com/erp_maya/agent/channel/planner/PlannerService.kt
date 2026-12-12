@@ -9,6 +9,8 @@ import com.erp_maya.agent.channel.web.WebException
 import com.erp_maya.agent.channel.web.WebFirma
 import com.erp_maya.agent.channel.web.WebOrigins
 import com.erp_maya.agent.channel.web.WebRateLimiter
+import com.erp_maya.agent.model.domain.ImagenParaModelo
+import com.erp_maya.agent.vision.service.ImagenService
 import com.erp_maya.agent.context.service.ExecutionContextResolver
 import com.erp_maya.agent.conversation.service.ConversationService
 import com.erp_maya.agent.erp.domain.CatalogProduct
@@ -53,6 +55,8 @@ open class PlannerService(
     private val media: WebMediaRepository,
     private val renders: ColaRenders,
     private val conversaciones: ConversationService,
+    /** La miniatura del render para la vista previa del enlace en WhatsApp. */
+    private val imagenes: ImagenService,
     @param:Value("\${planner.rate.sessions-per-ip:5}") private val sesionesPorIp: Int,
     @param:Value("\${planner.rate.options-per-session:6}") private val opcionesPorSesion: Int,
     @param:Value("\${planner.rate.options-per-ip:20}") private val opcionesPorIp: Int,
@@ -463,9 +467,54 @@ open class PlannerService(
         val proyecto = (elegida?.projectType ?: s.projectType)?.let { c -> runCatching { tipoProyecto(w, c).label }.getOrNull() }
         val render = PlannerContacto.ultimoRender(opciones)
         val base = publicUrl.trim().trimEnd('/').takeIf { it.isNotEmpty() }
-        val enlaceRender = render?.renderMediaId?.let { id -> base?.let { "$it/v1/planner${ruta(w.publicKey, id)}" } }
+        // Enlace corto a la página del render (con vista previa en WhatsApp), no a la imagen: WhatsApp muestra la dirección completa.
+        val enlaceRender = render?.renderMediaId?.let { id -> base?.let { b -> media.codigoCompartido(id)?.let { "$b$RUTA_COMPARTIDO$it" } } }
         val texto = PlannerContacto.mensaje(w, s, opciones, elegida, enlaceRender, render?.letter?.takeIf { enlaceRender != null }, WebCarts.moneda(w.locale), proyecto)
         return PlannerContactView(PlannerContacto.enlace(numero, texto))
+    }
+
+    // ── enlace corto del render (lo abre el asesor desde WhatsApp) ─────────
+
+    /** Lo que muestra la página del enlace corto: el render de una opción del planificador. */
+    class PlannerCompartidoVista(val datos: PlannerCompartido.Datos, val llave: String, val mediaId: String)
+
+    /**
+     * El render de un enlace corto, con su opción. Null si venció, si el
+     * planificador ya no está activo o si no es un render (la foto que subió el
+     * cliente no se comparte por aquí).
+     */
+    open fun compartido(codigo: String): PlannerCompartidoVista? {
+        val a = media.porCodigo(codigo) ?: return null
+        val w = widgets.porLlave(a.widgetKey)?.takeIf { it.active } ?: return null
+        val o = sesiones.opciones(a.sessionRef).firstOrNull { it.renderMediaId == a.id } ?: return null
+        val proyecto = runCatching { tipoProyecto(w, o.projectType).label }.getOrNull()
+        val datos = PlannerCompartido.Datos(
+            titulo = proyecto ?: o.title,
+            opcion = if (proyecto != null) "${o.letter} · ${o.title}" else PlannerCompartido.opcion(w.lang, o.letter),
+            precio = o.total?.let { PlannerPrompt.dinero(it, WebCarts.moneda(w.locale)) } ?: PlannerCompartido.porConfirmar(w.lang),
+            sitio = PlannerCompartido.sitio(w.allowedOrigins),
+            acento = w.accentColor,
+            lang = w.lang,
+        )
+        return PlannerCompartidoVista(datos, w.publicKey, a.id)
+    }
+
+    /** La página del enlace corto: 200 con el render o 404 «ya no está disponible». */
+    open fun paginaCompartida(codigo: String): Pair<Int, String> {
+        val firma = WebFirma.enlace(poweredByUrl)
+        val v = compartido(codigo) ?: return 404 to PlannerCompartido.noDisponible("es", firma)
+        // Absolutas para la vista previa (WhatsApp no resuelve relativas); sin dirección pública, relativas al servicio.
+        val base = publicUrl.trim().trimEnd('/')
+        val url = "$base$RUTA_COMPARTIDO$codigo"
+        return 200 to PlannerCompartido.pagina(v.datos, url, "$url/imagen.jpg", "$base/v1/planner${ruta(v.llave, v.mediaId)}", firma)
+    }
+
+    /** La miniatura del render de un enlace corto (liviana: WhatsApp no muestra vistas previas pesadas). Null si venció. */
+    open fun miniaturaCompartida(codigo: String): ImagenParaModelo? {
+        val a = media.porCodigo(codigo) ?: return null
+        if (sesiones.opciones(a.sessionRef).none { it.renderMediaId == a.id }) return null
+        // Si no se puede reducir (formato raro), va tal cual: mejor pesada que sin imagen.
+        return runCatching { imagenes.miniatura(a.bytes) }.getOrElse { ImagenParaModelo(a.bytes, a.mimeType) }
     }
 
     /** Toco «Contactar a un asesor»: queda el evento (que opcion y contra que presupuesto). El enlace ya lo tiene. */
@@ -585,6 +634,8 @@ open class PlannerService(
         const val SIN_FOTO = ""
         /** Ruta de una foto o render, relativa a /v1/planner: el widget le antepone su base. */
         fun ruta(llave: String, id: String) = "/$llave/media/$id"
+        /** Prefijo del enlace corto del render: `{direccion publica}/v1/planner/d/{codigo}`. */
+        const val RUTA_COMPARTIDO = "/v1/planner/d/"
         const val SIN_SESION = "Tu diseño ya no está disponible. Empieza uno nuevo."
         val LLAVE = Regex("^pk_[A-Za-z0-9]{20,40}$")
         /** Tope de NUMERIC(14,2), muy por encima de cualquier proyecto real. */

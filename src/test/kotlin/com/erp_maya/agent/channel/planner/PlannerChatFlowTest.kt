@@ -5,6 +5,7 @@ import com.erp_maya.agent.channel.planner.PlannerFixtures.PRODUCTO_DECK
 import com.erp_maya.agent.channel.planner.PlannerFixtures.PRODUCTO_PERGOLA
 import com.erp_maya.agent.channel.planner.PlannerFixtures.q
 import com.erp_maya.agent.channel.web.WebException
+import com.erp_maya.agent.channel.web.WebMediaRepository
 import com.erp_maya.agent.erp.client.ErpDePruebas
 import com.erp_maya.agent.erp.domain.ProductSummary
 import com.erp_maya.agent.model.domain.ModelCompletion
@@ -13,6 +14,11 @@ import com.erp_maya.agent.model.domain.ToolInvocation
 import com.erp_maya.agent.model.service.ProveedorDePruebas
 import com.erp_maya.agent.render.RenderJobConsumer
 import io.micronaut.context.annotation.Property
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.HttpStatus
+import io.micronaut.http.client.HttpClient
+import io.micronaut.http.client.exceptions.HttpClientResponseException
+import io.micronaut.runtime.server.EmbeddedServer
 import io.micronaut.jdbc.DataSourceResolver
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
@@ -44,6 +50,8 @@ class PlannerChatFlowTest {
     @Inject lateinit var modelo: ProveedorDePruebas
     @Inject lateinit var renders: RenderJobConsumer
     @Inject lateinit var sesiones: PlannerSessionRepository
+    @Inject lateinit var media: WebMediaRepository
+    @Inject lateinit var servidor: EmbeddedServer
     @Inject lateinit var dataSource: DataSource
     @Inject lateinit var dataSourceResolver: DataSourceResolver
 
@@ -520,12 +528,60 @@ class PlannerChatFlowTest {
         val texto = java.net.URLDecoder.decode(enlace.substringAfter("text="), Charsets.UTF_8)
         assertTrue(texto.contains("Opción elegida: B · Pérgola · Dos aguas, Teja — Q 21,300 (se pasa por Q 1,300)"), texto)
         assertTrue(texto.contains("Otras opciones que vi: A · Q 16,400"), texto)
-        val render = planner.leer(llave, ORIGEN, s.session).options.first { it.letter == "A" }.render!!.url!!
-        assertTrue(texto.contains("Render (A): https://agentes.prueba/v1/planner$render"), texto)
+        assertTrue(Regex("Render \\(A\\): https://agentes\\.prueba/v1/planner/d/[A-Za-z0-9]{10}\n").containsMatchIn(texto), texto)
+        assertFalse(texto.contains("/media/"), "ya no va la dirección larga de la imagen")
 
         planner.contactar(llave, ORIGEN, s.session, PlannerContactIn("B"))
         assertEquals("contact_requested", sesiones.eventos(s.session).last())
         assertTrue(erp.emisiones.isEmpty(), "no se crea cotizacion en el ERP")
+    }
+
+    @Test
+    fun `el render va con un enlace corto a una pagina con vista previa para WhatsApp`() {
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
+        habilitarRenders(2)
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        val mensaje = { java.net.URLDecoder.decode(planner.leer(llave, ORIGEN, s.session).contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8) }
+        val texto = mensaje()
+        val enlace = Regex("Render \\(A\\): (https://agentes\\.prueba/v1/planner/d/([A-Za-z0-9]{10}))").find(texto)?.groupValues
+        assertTrue(enlace != null, texto)
+        val (url, codigo) = enlace!![1] to enlace[2]
+        assertTrue(mensaje().contains(url), "el mismo código en cada estado: no se crea uno por consulta")
+
+        val (status, html) = planner.paginaCompartida(codigo)
+        assertEquals(200, status)
+        assertTrue(html.contains("<meta property=\"og:image\" content=\"$url/imagen.jpg\">"), html)
+        assertTrue(html.contains("<meta property=\"og:title\" content=\"Pérgola\">"), html)
+        assertTrue(html.contains("<meta property=\"og:site_name\" content=\"maderaviva.com\">"), html)
+        assertTrue(html.contains("A · Pérgola · Dos aguas"), html)
+        assertTrue(html.contains("Q 16,400"), html)
+        assertTrue(html.contains("noindex"), html)
+        assertFalse(html.contains("20,000"), "la página no muestra el presupuesto")
+
+        // Por HTTP, como lo piden WhatsApp y el asesor: sin Origin ni llave.
+        val http = HttpClient.create(servidor.url).toBlocking()
+        val pagina = http.exchange(HttpRequest.GET<Any>("/v1/planner/d/$codigo"), String::class.java)
+        assertEquals(HttpStatus.OK, pagina.status)
+        assertTrue(pagina.contentType.get().toString().startsWith("text/html"), pagina.contentType.get().toString())
+        assertEquals("noindex, nofollow", pagina.headers.get("X-Robots-Tag"))
+        val img = http.exchange(HttpRequest.GET<Any>("/v1/planner/d/$codigo/imagen.jpg"), ByteArray::class.java)
+        assertEquals(HttpStatus.OK, img.status)
+        assertTrue(img.body()!!.isNotEmpty())
+
+        // Un código que no existe: «ya no está disponible», sin vista previa.
+        val (noHay, vacio) = planner.paginaCompartida("ZZZZZZZZZZ")
+        assertEquals(404, noHay)
+        assertFalse(vacio.contains("og:image"), vacio)
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(HttpClientResponseException::class.java) {
+            http.exchange(HttpRequest.GET<Any>("/v1/planner/d/ZZZZZZZZZZ"), String::class.java)
+        }.status)
+        // La foto del cliente no se comparte por aquí aunque tuviera código: solo renders del planificador.
+        val foto = media.guardar(llave, s.session, "image", "image/png", "patio.png", byteArrayOf(1, 2, 3))
+        assertEquals(404, planner.paginaCompartida(media.codigoCompartido(foto)!!).first)
+        assertEquals(null, planner.miniaturaCompartida(media.codigoCompartido(foto)!!))
     }
 
     @Test

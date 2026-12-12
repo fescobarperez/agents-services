@@ -1,0 +1,26 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Enlace corto del render en el WhatsApp al asesor. WhatsApp no admite
+  # texto con hipervínculo: muestra la dirección completa. En vez del enlace
+  # largo a la imagen (llave + id de 35 caracteres) va uno corto a una página
+  # con vista previa (Open Graph), para que WhatsApp muestre la miniatura del
+  # render. El código vive con el archivo y se va con él al vencer.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 280-web-media-share-code
+      author: stackline
+      comment: Código corto para compartir un render del planificador.
+      changes:
+        - addColumn:
+            tableName: web_media
+            columns:
+              - column: { name: share_code, type: VARCHAR(16) }
+        - createIndex:
+            tableName: web_media
+            indexName: ux_web_media_share_code
+            unique: true
+            columns:
+              - column: { name: share_code }
+      rollback:
+        - dropIndex: { tableName: web_media, indexName: ux_web_media_share_code }
+        - dropColumn: { tableName: web_media, columnName: share_code }

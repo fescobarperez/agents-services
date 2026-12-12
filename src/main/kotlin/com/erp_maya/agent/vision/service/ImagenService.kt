@@ -31,14 +31,20 @@ open class ImagenService {
      */
     open fun prepararDocumento(bytes: ByteArray): ImagenParaModelo = preparar(bytes, LADO_DOCUMENTO)
 
+    /**
+     * Miniatura liviana para la vista previa de un enlace (WhatsApp no la
+     * muestra si la imagen pesa mucho). WebP se devuelve tal cual.
+     */
+    open fun miniatura(bytes: ByteArray): ImagenParaModelo = preparar(bytes, LADO_MINIATURA, BYTES_MINIATURA)
+
     /** Una imagen ya dibujada (la pagina de un PDF) como JPEG para el modelo. */
     open fun desdeImagen(imagen: BufferedImage): ImagenParaModelo = ImagenParaModelo(jpeg(imagen), "image/jpeg")
 
-    private fun preparar(bytes: ByteArray, ladoMaximo: Int): ImagenParaModelo {
+    private fun preparar(bytes: ByteArray, ladoMaximo: Int, sinRecomprimir: Int = BYTES_SIN_RECOMPRIMIR): ImagenParaModelo {
         if (bytes.size > MAX_BYTES) throw ImagenNoSoportadaException("La foto pesa mas de ${MAX_BYTES / 1_048_576} MB")
         return when (formato(bytes)) {
-            Formato.JPEG -> reducir(bytes, "image/jpeg", ladoMaximo)
-            Formato.PNG -> reducir(bytes, "image/png", ladoMaximo)
+            Formato.JPEG -> reducir(bytes, "image/jpeg", ladoMaximo, sinRecomprimir)
+            Formato.PNG -> reducir(bytes, "image/png", ladoMaximo, sinRecomprimir)
             // ImageIO no lee WebP sin librerias extra: se manda tal cual (el
             // limite de tamaño ya se reviso); los proveedores lo aceptan.
             Formato.WEBP -> ImagenParaModelo(bytes, "image/webp")
@@ -46,12 +52,12 @@ open class ImagenService {
         }
     }
 
-    private fun reducir(bytes: ByteArray, mimeOriginal: String, ladoMaximo: Int): ImagenParaModelo {
+    private fun reducir(bytes: ByteArray, mimeOriginal: String, ladoMaximo: Int, sinRecomprimir: Int): ImagenParaModelo {
         val original = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull()
             ?: throw ImagenNoSoportadaException("No se pudo abrir la imagen")
         val lado = maxOf(original.width, original.height)
         // Ya chica y liviana: se manda como llego.
-        if (lado <= ladoMaximo && bytes.size <= BYTES_SIN_RECOMPRIMIR) return ImagenParaModelo(bytes, mimeOriginal)
+        if (lado <= ladoMaximo && bytes.size <= sinRecomprimir) return ImagenParaModelo(bytes, mimeOriginal)
 
         val escala = minOf(1.0, ladoMaximo.toDouble() / lado)
         val ancho = maxOf(1, (original.width * escala).toInt())
@@ -95,10 +101,15 @@ open class ImagenService {
         /** Lado mayor con que llega al modelo: suficiente para leerla, barato en tokens. */
         const val LADO_MAXIMO = 1024
 
+        /** Lado mayor de la miniatura de un enlace: nitida en el chat y de unos 100 KB. */
+        const val LADO_MINIATURA = 800
+
         /** Lado mayor de un documento: lo justo para leer una factura impresa. */
         const val LADO_DOCUMENTO = 2000
 
         private const val BYTES_SIN_RECOMPRIMIR = 1_000_000
+        /** WhatsApp no muestra vistas previas con imagenes pesadas: arriba de esto se recomprime. */
+        private const val BYTES_MINIATURA = 250_000
         private const val CALIDAD_JPEG = 0.85f
 
         /** Por los primeros bytes del archivo, no por el mime que declaren. */

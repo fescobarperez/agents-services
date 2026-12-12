@@ -110,6 +110,35 @@ open class PlannerController(
         HttpResponse.status<Any>(HttpStatus.valueOf(e.status)).body(WebError(e.code, e.message))
     }
 
+    /**
+     * El enlace corto del render que va en el WhatsApp al asesor: una página
+     * con el render y las etiquetas Open Graph de la vista previa. Pública (la
+     * abre el asesor y la lee WhatsApp): la protege el código al azar.
+     */
+    @Get("/d/{codigo}")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    open fun compartido(@PathVariable codigo: String): HttpResponse<String> {
+        val (status, html) = service.paginaCompartida(codigo)
+        return HttpResponse.status<String>(HttpStatus.valueOf(status)).body(html)
+            .contentType("text/html; charset=utf-8")
+            .header("Cache-Control", if (status == 200) "public, max-age=3600" else "no-store")
+            .header("X-Robots-Tag", "noindex, nofollow")
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Referrer-Policy", "no-referrer")
+    }
+
+    /** La miniatura del render del enlace corto (la imagen de la vista previa). */
+    @Get("/d/{codigo}/imagen.jpg")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    open fun compartidoImagen(@PathVariable codigo: String): HttpResponse<*> {
+        val img = service.miniaturaCompartida(codigo) ?: return HttpResponse.notFound(WebError("NOT_FOUND", "Esta imagen ya no está disponible"))
+        return HttpResponse.ok(img.bytes)
+            .contentType(img.mimeType)
+            .header("Cache-Control", "public, max-age=86400")
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Access-Control-Allow-Origin", "*")
+    }
+
     /** El visitante toco «Contactar a un asesor» (lo manda el widget con sendBeacon, sin esperar respuesta). */
     @Post("/{key}/sessions/{sid}/contact", consumes = [MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON], produces = [MediaType.APPLICATION_JSON])
     @ExecuteOn(TaskExecutors.BLOCKING)

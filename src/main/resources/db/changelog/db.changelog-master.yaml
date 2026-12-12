@@ -58,3 +58,5 @@ databaseChangeLog:
       file: db/changelog/changes/26-planificador-foto-leida.yaml
   - include:
       file: db/changelog/changes/27-planificador-vueltas.yaml
+  - include:
+      file: db/changelog/changes/28-planificador-enlace-corto.yaml

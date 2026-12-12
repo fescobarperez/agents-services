@@ -103,6 +103,49 @@ open class WebMediaRepository(
         }.firstOrNull()
     }
 
+    /**
+     * El codigo corto para compartir el archivo (el render en el WhatsApp al
+     * asesor): el que ya tiene o uno nuevo. Null si no existe o ya vencio.
+     */
+    @Transactional
+    open fun codigoCompartido(id: String): String? {
+        if (!ID.matches(id)) return null
+        val actual = jdbc.prepareStatement("SELECT share_code FROM web_media WHERE id = ? AND expires_at > now()") { st ->
+            st.setString(1, id)
+            val rs = st.executeQuery()
+            if (!rs.next()) emptyList<String?>() else listOf(rs.getString(1))
+        }
+        if (actual.isEmpty()) return null
+        actual.first()?.let { return it }
+        // Si dos estados lo piden a la vez, gana el primero: COALESCE conserva el que ya quedo.
+        return jdbc.prepareStatement("UPDATE web_media SET share_code = COALESCE(share_code, ?) WHERE id = ? RETURNING share_code") { st ->
+            st.setString(1, nuevoCodigo()); st.setString(2, id)
+            val rs = st.executeQuery()
+            if (rs.next()) listOf(rs.getString(1)) else emptyList()
+        }.firstOrNull()
+    }
+
+    /** El archivo de un codigo corto. Null si no existe o ya vencio. */
+    @Transactional(readOnly = true)
+    open fun porCodigo(codigo: String): WebMediaArchivo? {
+        if (!CODIGO.matches(codigo)) return null
+        return jdbc.prepareStatement(
+            "SELECT id, widget_key, session_ref, kind, mime_type, file_name, content FROM web_media WHERE share_code = ? AND expires_at > now()",
+        ) { st ->
+            st.setString(1, codigo)
+            val rs = st.executeQuery()
+            if (!rs.next()) emptyList<WebMediaArchivo>() else listOf(WebMediaArchivo(
+                id = rs.getString("id"),
+                widgetKey = rs.getString("widget_key"),
+                sessionRef = rs.getString("session_ref"),
+                kind = rs.getString("kind"),
+                mimeType = rs.getString("mime_type"),
+                fileName = rs.getString("file_name"),
+                bytes = rs.getBytes("content"),
+            ))
+        }.firstOrNull()
+    }
+
     /** Lo que se sabe de un archivo sin traer sus bytes (para saber si sigue vigente y de quien es). Null si vencio. */
     @Transactional(readOnly = true)
     open fun leerDatos(id: String): WebMediaDatos? {
@@ -210,6 +253,11 @@ open class WebMediaRepository(
         private const val ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
         fun nuevoId(): String = PREFIJO + (1..32).map { ABC[azar.nextInt(ABC.length)] }.joinToString("")
+
+        /** Codigo corto para compartir: 10 caracteres al azar (~59 bits), imposible de adivinar. */
+        val CODIGO = Regex("^[A-Za-z0-9]{10}$")
+
+        fun nuevoCodigo(): String = (1..10).map { ABC[azar.nextInt(ABC.length)] }.joinToString("")
 
         fun esWeb(ref: String?): Boolean = ref != null && ref.startsWith(PREFIJO)
     }
