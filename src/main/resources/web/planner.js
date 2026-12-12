@@ -37,7 +37,7 @@
       title: 'Planificador de proyectos', note: 'Precios totales estimados · un asesor confirma la cotización final',
       budget: '¿Cuánto quieres invertir?', budgetHint: 'Monto total de tu proyecto', project: 'Catálogo',
       placeholderFirst: 'Cuéntanos tu idea…', placeholder: 'Pide un cambio…',
-      placeholderMeasures: 'Medidas (largo × fondo)…', placeholderQty: '¿Cuántas unidades?',
+      placeholderMeasures: 'Medidas (largo × fondo)…',
       send: 'Enviar', typing: 'Escribiendo…', tinoName: 'Tino', online: 'Responde en segundos', hello: '¿Qué te gustaría construir? Cuéntame tu idea y armo tu propuesta con precios reales.',
       noChat: 'Elige el tipo de proyecto y arma tu propuesta; luego prueba los cambios rápidos.', firstOption: 'Armar mi propuesta',
       fits: 'Encaja · te sobran {m}', tight: 'Justo en tu presupuesto', over: 'Se pasa por {m}', review: 'Un asesor confirma el precio',
@@ -47,16 +47,18 @@
       contact: 'Contactar a un asesor de ventas', contactHint: 'Se abre WhatsApp con tu diseño ya escrito',
       reset: 'Empezar de nuevo', resetTitle: '¿Empezar un diseño nuevo?', resetBody: 'Se borrará la propuesta y la conversación de esta pantalla.', cancel: 'Cancelar',
       error: 'No pude completar eso. Intenta de nuevo.', offline: 'Sin conexión. Revisa tu internet.', wait: 'Vas muy rápido. Intenta en {n} s.',
-      optionLabel: 'Tu propuesta', priceReview: 'Por confirmar',
+      optionLabel: 'Tu propuesta',
       photo: 'Foto de tu espacio', photoAdd: 'Sube una foto de tu espacio', photoHint: 'Opcional: el render sale sobre ella',
       photoErr: 'No pude subir la foto. Intenta de nuevo.', photoType: 'Solo fotos JPG, PNG o WEBP.', photoRemove: 'Quitar foto',
       attach: 'Adjuntar una foto de tu espacio',
       renderHere: 'Tu render aparece aquí', renderHint: 'Confirma los detalles y toca «Ver render».', renderHintFirst: 'Aparece cuando armes tu propuesta.',
       renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Intenta de nuevo.',
-      pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}', pillReview: 'un asesor confirma el precio',
+      pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}',
       pillRequest: '+ cambio por confirmar',
       backChip: 'Volver al presupuesto: {c} ({t})', closerChip: 'Acercarte al presupuesto: {c} ({t})',
-      seeRender: 'Ver render', retry: 'Reintentar', anotherRender: 'Otra imagen',
+      seeRender: 'Ver render', retry: 'Reintentar', anotherRenderLeft: 'Otra imagen (quedan {n})',
+      helloImage: '¡Ya tengo la foto! Cuéntame qué te gustaría construir ahí y armo tu propuesta con precios reales.',
+      photoHintMain: 'El render sale sobre ella', placeholderReply: 'Escribe tu respuesta…',
       illustrative: 'Render ilustrativo', renderAlt: 'Render ilustrativo de tu propuesta',
       renderNone: 'Ya usaste los {n} renders de este diseño. Puedes seguir ajustando tu propuesta; un asesor ve los cambios.',
       loadingProducts: 'Cargando productos…', noProducts: 'Por ahora no hay productos en esta categoría.',
@@ -85,7 +87,7 @@
       title: 'Project planner', note: 'Estimated total prices · an advisor confirms the final quote',
       budget: 'How much do you want to invest?', budgetHint: 'Total amount for your project', project: 'Catalog',
       placeholderFirst: 'Tell us your idea…', placeholder: 'Ask for a change…',
-      placeholderMeasures: 'Size (length × depth)…', placeholderQty: 'How many?',
+      placeholderMeasures: 'Size (length × depth)…',
       send: 'Send', typing: 'Typing…', tinoName: 'Tino', online: 'Replies in seconds', hello: 'What would you like to build? Tell me your idea and I will put together your proposal with real prices.',
       noChat: 'Choose the project type and build your proposal; then try the quick changes.', firstOption: 'Build my proposal',
       fits: 'Fits · {m} to spare', tight: 'Right at your budget', over: '{m} over budget', review: 'An advisor confirms the price',
@@ -95,16 +97,19 @@
       contact: 'Contact a sales advisor', contactHint: 'WhatsApp opens with your design already written',
       reset: 'Start over', resetTitle: 'Start a new design?', resetBody: 'The proposal and conversation on this screen will be cleared.', cancel: 'Cancel',
       error: 'That did not go through. Please try again.', offline: 'You are offline. Check your connection.', wait: 'Too fast. Try again in {n} s.',
-      optionLabel: 'Your proposal', priceReview: 'To be confirmed',
+      optionLabel: 'Your proposal',
       photo: 'Photo of your space', photoAdd: 'Upload a photo of your space', photoHint: 'Optional: the render is drawn on it',
       photoErr: 'The photo could not be uploaded. Please try again.', photoType: 'Only JPG, PNG or WEBP photos.', photoRemove: 'Remove photo',
       attach: 'Attach a photo of your space',
       renderHere: 'Your render shows up here', renderHint: 'Confirm the details and tap “See render”.', renderHintFirst: 'It shows up once you build your proposal.',
       renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Please try again.',
-      pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget', pillReview: 'an advisor confirms the price',
+      pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget',
       pillRequest: '+ change to be confirmed',
       backChip: 'Back to budget: {c} ({t})', closerChip: 'Closer to budget: {c} ({t})',
-      seeRender: 'See render', retry: 'Retry', anotherRender: 'Another image',
+      seeRender: 'See render', retry: 'Retry',
+      anotherRenderLeft: 'Another image ({n} left)',
+      helloImage: 'Got the photo! Tell me what you would like to build there and I will put together your proposal with real prices.',
+      photoHintMain: 'The render is drawn on it', placeholderReply: 'Type your answer…',
       illustrative: 'Illustrative render', renderAlt: 'Illustrative render of your proposal',
       renderNone: 'You used the {n} renders for this design. You can keep adjusting your proposal; an advisor sees the changes.',
       loadingProducts: 'Loading products…', noProducts: 'There are no products in this category yet.',
@@ -379,12 +384,13 @@
     // La pestaña para sacar el catálogo a mano: asoma por el borde izquierdo cuando el cursor se acerca.
     '.asa{position:absolute;z-index:5;left:0;top:50%;width:28px;height:40px;margin-top:-20px;padding:0 3px 0 0;border:1px solid var(--line);border-left:0;',
     'border-radius:0 999px 999px 0;background:#fff;color:var(--c);display:flex;align-items:center;justify-content:center;cursor:pointer;',
-    'box-shadow:3px 2px 10px rgba(31,27,23,.10);opacity:0;pointer-events:none;transform:translateX(-100%);',
+    'box-shadow:3px 2px 10px rgba(31,27,23,.10);opacity:.9;pointer-events:auto;',
     'transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .22s ease,width .2s ease,background-color .2s ease}',
     '.asa svg{width:15px;height:15px}.asa[hidden]{display:none}',
     '.asa.asoma,.asa:focus-visible{opacity:1;pointer-events:auto;transform:none;outline:0}',
     '.asa:hover,.asa:focus-visible{width:34px;background:var(--c-soft)}',
-    '@media (hover:none){.asa{opacity:.85;pointer-events:auto;transform:none}}',
+    // Siempre a la vista con el catálogo cerrado (sin cursor no habría cómo descubrirla); al acercarse, se destaca.
+    '.asa.asoma{opacity:1}',
     '@media (prefers-reduced-motion:reduce){.cajon,.cajon.on,.center:not(.con-render)>.chat,.asa,.render .pildora{transition:none}}',
     '.vcab{display:flex;align-items:center;gap:8px;min-width:0}.vcab .lbl{margin:0;flex:none}',
     '.vq{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}',
@@ -522,7 +528,7 @@
     '.render .expand:hover{background:rgba(31,27,23,.9)}.render .expand:focus-visible{outline:2px solid #fff;outline-offset:2px}',
     // Abajo a la izquierda: abajo a la derecha lo tapa el chat.
     '.render .tag{position:absolute;left:14px;bottom:14px;background:rgba(31,27,23,.82);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px}',
-    '.render .tag.arriba{top:52px;bottom:auto}',
+    '.render .tag.arriba{top:14px;bottom:auto}.render.con-pildora .tag.arriba{top:52px}',
     // Arrastrando una imagen: el escenario se vuelve la zona donde soltarla (por encima del chat).
     '.capa{position:absolute;inset:12px;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;',
     'border:2px dashed var(--c);border-radius:14px;background:rgba(255,255,255,.9);color:var(--ink);pointer-events:none}',
@@ -548,7 +554,7 @@
     // Primer paso: cómo quiere planificar. Mismo alto que el planificador: la página no salta al elegir.
     '.start,.step{min-height:690px;padding:40px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center}',
     '.start h3,.step h3{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25}',
-    '.sub{margin:8px auto 0;color:var(--muted);font-size:15px;max-width:520px}',
+    '.sub{margin:8px auto 0;color:var(--muted);font-size:15px;max-width:520px;text-wrap:balance}',
     // La bienvenida: un halo suave del color de marca, Tino que saluda y el título más grande.
     '.start{background:radial-gradient(80% 55% at 50% 0%,var(--c-soft),transparent 72%)}',
     '.start h3{font-size:30px}',
@@ -1283,7 +1289,7 @@
       ui.tray.appendChild(mini);
       var dice = el('span');
       dice.appendChild(el('b', null, T.photo));
-      dice.appendChild(el('small', null, T.photoHint));
+      dice.appendChild(el('small', null, pistaFoto()));
       ui.tray.appendChild(dice);
       var quitar = boton('x', '×', function () { if (!ocupado) quitarFoto(); });
       quitar.setAttribute('aria-label', T.photoRemove);
@@ -1303,7 +1309,7 @@
       caja.appendChild(img);
       var txt = el('span');
       txt.appendChild(el('b', null, estado.photo.name || T.photo));
-      txt.appendChild(el('small', null, T.photoHint));
+      txt.appendChild(el('small', null, pistaFoto()));
       caja.appendChild(txt);
       var x = el('span', 'x', '×');
       x.setAttribute('role', 'button');
@@ -1314,7 +1320,7 @@
       caja.appendChild(el('span', 'ph'));
       var t2 = el('span');
       t2.appendChild(el('b', null, T.photoAdd));
-      t2.appendChild(el('small', null, T.photoHint));
+      t2.appendChild(el('small', null, pistaFoto()));
       caja.appendChild(t2);
     }
     ui.photo.appendChild(caja);
@@ -1328,6 +1334,7 @@
     ui.render.textContent = '';
     ui.render.className = 'render' + (r && r.status === 'ready' && r.url ? '' : ' empty');
     ui.render.appendChild(ui.pill);
+    if (!ui.pill.hidden) ui.render.classList.add('con-pildora');
     ui.render.appendChild(ui.capa);
     var ver = o ? botonVerRender(o) : null;
     // Con chat, el botón va debajo de donde se escribe (ahí se ve); sin chat, en el render.
@@ -1403,7 +1410,9 @@
     var r = o.render, u = estado.renders || {};
     if (r && r.status === 'pending') return null;
     if ((u.max || 0) - (u.used || 0) <= 0) return null;
-    var texto = !r ? T.seeRender : r.status === 'failed' ? T.retry : T.anotherRender;
+    var quedan = (u.max || 0) - (u.used || 0);
+    // Otra imagen gasta uno más de los del diseño: que se vea cuántos quedan.
+    var texto = !r ? T.seeRender : r.status === 'failed' ? T.retry : f(T.anotherRenderLeft, { n: quedan });
     var b = boton('rbtn', texto, function () { pedirRender(o.letter); });
     if (ui.rver) {
       b.innerHTML = ICONOS.image;
@@ -1427,7 +1436,7 @@
     if (o) {
       // Un cambio fuera de la plantilla no está en el total: que no parezca que «sobra».
       var pedido = (o.details || []).some(function (d) { return d.kind === 'request'; });
-      partes.push(o.total != null ? dinero(o.total) + (pedido ? ' ' + T.pillRequest : '') : T.priceReview);
+      partes.push(o.total != null ? dinero(o.total) + (pedido ? ' ' + T.pillRequest : '') : T.priceTbd);
       var m = medidasActuales(o);
       if (m) partes.push(m);
       var b = o.budget || {};
@@ -1435,7 +1444,7 @@
       var corto = b.status === 'fits' ? f(T.pillFits, { m: dinero(b.remaining) })
         : b.status === 'tight' ? T.pillTight
         : b.status === 'over' ? f(T.pillOver, { m: dinero(b.excess) })
-        : b.status === 'review' ? T.pillReview : '';
+        : '';
       if (corto) partes.push(corto);
       titulo = textoEstado(o);
     } else {
@@ -1458,14 +1467,24 @@
       for (var i = 0; i < dets.length; i++) if (dets[i].kind === 'size') return dets[i].value;
       // Sin medidas (se vende por unidad o por área): la cantidad, con su nombre («Área: 12 m²», «Cantidad: 3»).
       for (var j = 0; j < dets.length; j++) if (dets[j].kind === 'quantity') return dets[j].label + ': ' + dets[j].value;
-      return null;
+      return medidasAnotadas();
     }
     var tipo = estado.projectType;
-    if (!tipo) return null;
+    if (!tipo) return medidasAnotadas();
     var previas = local.medidas && local.medidas.type === tipo ? local.medidas : null;
     if (previas && previas.ancho && previas.profundidad) return numero(previas.ancho) + ' × ' + numero(previas.profundidad) + ' m';
     if (previas && previas.quantity) return T.qty + ': ' + numero(previas.quantity);
     return medidasDeTipo(tipo);
+  }
+
+  /** La pista de la foto: al empezar desde una imagen no es opcional, es el punto de partida. */
+  function pistaFoto() { return local.mode === 'image' ? T.photoHintMain : T.photoHint; }
+
+  /** Las medidas que Tino anotó como nota (un producto sin plantilla no las lleva en la propuesta). */
+  function medidasAnotadas() {
+    var notas = estado.notes || [];
+    for (var i = 0; i < notas.length; i++) if (/medid/i.test(notas[i].key || '') && notas[i].value) return notas[i].value;
+    return null;
   }
 
   /** «4 × 3 × 2.4 m»: ancho × profundidad × alto por defecto de la plantilla (como el servidor). */
@@ -2263,7 +2282,11 @@
   function pintarConversacion() {
     ui.log.textContent = '';
     var mensajes = local.messages || [];
-    if (!mensajes.length) ui.log.appendChild(el('div', 'msg bot', config.chat ? T.hello : T.noChat));
+    if (!mensajes.length) {
+      // Empezó desde una imagen: el saludo ya cuenta con la foto.
+      var saludo = !config.chat ? T.noChat : local.mode === 'image' && estado.photo ? T.helloImage : T.hello;
+      ui.log.appendChild(el('div', 'msg bot', saludo));
+    }
     mensajes.forEach(function (m, i) {
       var burbuja = el('div', 'msg ' + (m.from === 'me' ? 'me' : m.from === 'err' ? 'err' : 'bot'), m.text);
       // Las respuestas rápidas van dentro del último mensaje del asistente.
@@ -2296,7 +2319,7 @@
       // Eligió un producto de la lista y aún no hay propuesta: que diga sus medidas (o cuántos) en el chat.
       var elegido = productoElegido();
       ui.input.placeholder = estado.options.length ? T.placeholder
-        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderQty) : T.placeholderFirst;
+        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderReply) : T.placeholderFirst;
       ui.input.disabled = ocupado;
       ui.send.disabled = ocupado;
     }

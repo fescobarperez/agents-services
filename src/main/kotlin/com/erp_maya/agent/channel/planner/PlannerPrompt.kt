@@ -103,6 +103,9 @@ object PlannerPrompt {
                 "(busqueda = lo que busca, p. ej. «pérgola de madera»; vacia = todo el catalogo). Ya los ve en pantalla: comentalos en una o dos frases, " +
                 "sin listarlos. Si no pregunta por opciones, no lo abras: se cierra solo con tu siguiente respuesta.")
         }
+        appendLine("11. No prometas plazos de entrega, fechas, formas de pago, anticipos, instalacion ni garantias, aunque los pregunte: " +
+            "dile que eso se lo confirma un asesor" + (if (conContacto) " (boton «Contactar a un asesor de ventas»)." else "."))
+        appendLine("12. Trata al visitante de «tú», como la pantalla del planificador, salvo que las indicaciones de estilo de la empresa pidan otra cosa.")
     }.trimEnd()
 
     /** «B · Dos aguas, teja + luces — Q 24,800 · se pasa por Q 4,800 · sugerencia …». */

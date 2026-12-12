@@ -138,7 +138,7 @@ open class AgentLoop(
                     log.warn("conversation={} el modelo anuncio un cambio sin herramienta; se le pide corregir", conversationId)
                     if (vuelta == contexto.agent.maxToolLoops) {
                         return LoopOutcome(
-                            text = MENSAJE_SIN_RESOLVER, usage = uso, toolsCalled = ejecutadas,
+                            text = sinResolver(contexto, playbook), usage = uso, toolsCalled = ejecutadas,
                             modelName = ultimoModelo.modelName, modelId = ultimoModelo.id,
                             fallbackUsed = huboRespaldo, latencyMs = latencia, pendingWrite = pendiente,
                             escalation = "CAMBIO_NO_EJECUTADO", cards = tarjetas.values.toList(), borrador = borrador,
@@ -281,7 +281,7 @@ open class AgentLoop(
 
         // Se agoto el tope sin que el modelo redactara nada.
         return LoopOutcome(
-            text = MENSAJE_SIN_RESOLVER,
+            text = sinResolver(contexto, playbook),
             usage = uso,
             toolsCalled = ejecutadas,
             modelName = ultimoModelo.modelName,
@@ -295,6 +295,11 @@ open class AgentLoop(
             compra = compra,
         )
     }
+
+    /** El aviso cuando no se logra resolver: el del playbook, o el de su canal (el planificador tiene el suyo). */
+    private fun sinResolver(contexto: ExecutionContext, playbook: Playbook): String =
+        playbook.mensajes.sinResolver?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (contexto.channel.kind.equals(PlannerTools.CANAL, ignoreCase = true)) MENSAJE_SIN_RESOLVER_PLANIFICADOR else MENSAJE_SIN_RESOLVER
 
     /** Lo usa el personal de la empresa (asistente del ERP o audiencia de vendedor), no un cliente. */
     private fun interno(contexto: ExecutionContext, playbook: Playbook): Boolean =
@@ -596,6 +601,10 @@ open class AgentLoop(
 
         const val MENSAJE_SIN_RESOLVER =
             "No logré completar la consulta. Un compañero del equipo le va a dar seguimiento."
+
+        /** En el planificador la visita es anónima: nadie le va a escribir. Que lo intente de otra forma. */
+        const val MENSAJE_SIN_RESOLVER_PLANIFICADOR =
+            "No pude terminar de responder eso. ¿Me lo dices de otra forma?"
 
         private val log = LoggerFactory.getLogger(AgentLoop::class.java)
     }

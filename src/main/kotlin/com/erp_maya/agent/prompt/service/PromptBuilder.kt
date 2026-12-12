@@ -152,13 +152,17 @@ class PromptBuilder {
 
     private fun negocio(contexto: ExecutionContext, playbook: Playbook): String = buildString {
         val n = playbook.negocio
+        // En el planificador no se prometen plazos ni condiciones de pago: los confirma el asesor.
+        val enPlanificador = planificador(contexto)
         if (n != null) {
             // Es la fuente de verdad sobre la empresa: si antes en la conversacion
             // se dijo otra cosa (p. ej. deducida del catalogo), esto la corrige.
             append("El negocio (fuente de verdad; si antes dijiste otra cosa sobre la empresa, corrigelo con esto):\n")
             n.descripcion?.let { append("- ").append(it).append('\n') }
-            n.entregas?.let { append("- Entregas: ").append(it).append('\n') }
-            n.pagos?.let { append("- Formas de pago: ").append(it).append('\n') }
+            if (!enPlanificador) {
+                n.entregas?.let { append("- Entregas: ").append(it).append('\n') }
+                n.pagos?.let { append("- Formas de pago: ").append(it).append('\n') }
+            }
             n.horario?.let { append("- Horario: ").append(it).append('\n') }
             n.notas?.let { append("- ").append(it).append('\n') }
         } else {
@@ -175,12 +179,14 @@ class PromptBuilder {
         ).append('\n')
 
         val l = playbook.limites
-        val enPlanificador = planificador(contexto)
         append("Limites:\n")
         if (!enPlanificador && l.soloTotal && playbook.audiencia(contexto.channel.kind) != Playbook.AUDIENCIA_VENDEDOR) {
             append("- Precios: no digas precios de catalogo ni por linea. Agrega lo que pide a la cotizacion y da solo el total que devuelve el sistema, como estimado que confirma un asesor.\n")
         }
-        append("- Productos con madeToOrder=true se fabrican bajo pedido: no hables de existencias ni de disponibilidad; menciona el tiempo de entrega del negocio.\n")
+        append(
+            if (enPlanificador) "- Productos con madeToOrder=true se fabrican bajo pedido: no hables de existencias ni de disponibilidad.\n"
+            else "- Productos con madeToOrder=true se fabrican bajo pedido: no hables de existencias ni de disponibilidad; menciona el tiempo de entrega del negocio.\n",
+        )
         if (!l.puedeOfrecerDescuentos) append("- No ofrezcas ni negocies descuentos; si los piden, un agente de ventas lo atendera.\n")
         if (!enPlanificador) {
             l.montoMaximo?.let { append("- Cotizaciones por encima de Q ").append(it.toPlainString()).append(" se envian igual (PDF preliminar); el agente de ventas las revisa con prioridad.\n") }

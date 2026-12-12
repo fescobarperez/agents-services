@@ -50,6 +50,8 @@ class PlannerPromptTest {
         assertTrue(t.contains("Paquetes: premium=Premium"), t)
         assertTrue(t.contains("planificador.opcion"), "explica como usar las herramientas")
         assertTrue(t.contains("planificador.producto"), "marca el producto aunque falten medidas")
+        assertTrue(t.contains("No prometas plazos de entrega"), "los plazos y pagos los confirma un asesor")
+        assertTrue(t.contains("Trata al visitante de «tú»"), "un solo trato, como la pantalla")
     }
 
     @Test

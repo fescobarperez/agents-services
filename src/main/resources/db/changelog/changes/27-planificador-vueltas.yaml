@@ -1,0 +1,18 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # El agente del planificador hace varias llamadas por turno (buscar en el
+  # catálogo, armar la propuesta, poner botones) y con 4 vueltas se le
+  # acababan antes de redactar la respuesta: el visitante recibía el aviso de
+  # «no logré completar la consulta». Sube a 8, solo si sigue en el valor con
+  # que se sembró (si alguien lo cambió en la consola, se respeta).
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 270-planner-agent-tool-loops
+      author: stackline
+      comment: Más vueltas de herramientas para el tipo de agente del planificador (4 → 8).
+      changes:
+        - sql:
+            sql: UPDATE ai_agents SET max_tool_loops = 8 WHERE code = 'planificador' AND max_tool_loops = 4;
+      rollback:
+        - sql:
+            sql: UPDATE ai_agents SET max_tool_loops = 4 WHERE code = 'planificador' AND max_tool_loops = 8;

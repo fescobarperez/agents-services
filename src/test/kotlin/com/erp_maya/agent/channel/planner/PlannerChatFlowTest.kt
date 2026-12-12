@@ -174,6 +174,16 @@ class PlannerChatFlowTest {
     }
 
     @Test
+    fun `si se le acaban las vueltas, el aviso es el del planificador y no promete que alguien escriba`() {
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        // Más llamadas a herramientas que vueltas: el agente del planificador tiene 8 (migración 27).
+        modelo.programar(*Array(9) { herramienta("planificador.productos") })
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "¿Qué tienen?"))
+        assertEquals(listOf(com.erp_maya.agent.api.service.AgentLoop.MENSAJE_SIN_RESOLVER_PLANIFICADOR), r.messages)
+        assertEquals(9, modelo.recibidos.size, "8 vueltas de herramientas y la que redacta")
+    }
+
+    @Test
     fun `el presupuesto dicho en el chat se guarda`() {
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, "pergola"))
         modelo.programar(herramienta("planificador.presupuesto", "monto" to "Q 25,000"), texto("Anotado: Q 25,000."))

@@ -266,6 +266,12 @@ data class Mensajes(
     /** Lo que recibe el cliente cuando la empresa agoto los mensajes de IA de su plan en el mes. */
     @JsonProperty("limite_ia") val limiteIa: String =
         "En este momento te atenderá uno de nuestros asesores. En breve te escribe por este medio.",
+    /**
+     * Lo que recibe el cliente cuando el agente no logra resolver el turno (se
+     * agotan sus vueltas de herramientas). Sin configurar, uno por canal: en el
+     * planificador no se promete que alguien le escriba (la visita es anónima).
+     */
+    @JsonProperty("sin_resolver") @Nullable val sinResolver: String? = null,
     /** Recordatorio de cita (Stackline Salud) y las respuestas a sus botones. */
     @JsonProperty("recordatorio_cita") val recordatorioCita: PlantillaRecordatorio = PlantillaRecordatorio(),
     /** Recordatorio de control (Stackline Salud): cómo sigue el paciente y la oferta de agendar. */

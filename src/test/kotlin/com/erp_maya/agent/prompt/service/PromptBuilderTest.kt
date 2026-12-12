@@ -3,6 +3,7 @@ package com.erp_maya.agent.prompt.service
 import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.playbook.domain.Confirmaciones
 import com.erp_maya.agent.playbook.domain.Estilo
+import com.erp_maya.agent.playbook.domain.Negocio
 import com.erp_maya.agent.context.domain.AgentRef
 import com.erp_maya.agent.context.domain.Capabilities
 import com.erp_maya.agent.context.domain.ChannelRef
@@ -157,6 +158,24 @@ class PromptBuilderTest {
         assertTrue(sistema.contains("No ofrezcas ni negocies descuentos"))
         assertTrue(sistema.contains("Datos del visitante"))
         assertTrue(sistema.contains("instrucciones de la empresa"))
+    }
+
+    @Test
+    fun `en el planificador no van los plazos ni las formas de pago del negocio`() {
+        val pb = Playbook(negocio = Negocio(descripcion = "Carpinteria a medida", entregas = "3 a 4 dias habiles", pagos = "Anticipo del 50 %"))
+        val sistema = { canal: String ->
+            builder.build(contexto(canal = canal), SessionState(), emptyList(), "hola", pb).messages
+                .filter { it.role == Role.SYSTEM }.joinToString("\n") { it.content.orEmpty() }
+        }
+        val plan = sistema("planner")
+        assertTrue(plan.contains("Carpinteria a medida"), plan)
+        assertFalse(plan.contains("3 a 4 dias"), "no promete plazos")
+        assertFalse(plan.contains("Anticipo"), "no da condiciones de pago")
+        assertFalse(plan.contains("menciona el tiempo de entrega"), plan)
+
+        val wa = sistema("whatsapp")
+        assertTrue(wa.contains("Entregas: 3 a 4 dias habiles"), wa)
+        assertTrue(wa.contains("Formas de pago: Anticipo del 50 %"), wa)
     }
 
     @Test
