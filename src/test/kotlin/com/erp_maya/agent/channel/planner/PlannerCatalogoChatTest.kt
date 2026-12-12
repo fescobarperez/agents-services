@@ -15,6 +15,7 @@ import jakarta.inject.Inject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -145,6 +146,23 @@ class PlannerCatalogoChatTest {
         // La respuesta siguiente sin catalogo lo cierra.
         modelo.programar(texto("¿Qué medidas tiene tu espacio?"))
         assertNull(chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Me interesa la colonial")).catalog)
+    }
+
+    @Test
+    fun `si en el turno elige producto, el catalogo con que lo busco no abre el cajon`() {
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), null))
+        modelo.programar(
+            herramienta("planificador.catalogo", "busqueda" to "pérgola colonial"),
+            herramienta("planificador.producto", "tipo" to "p$P_COLONIAL"),
+            texto("Listo, tu pérgola colonial. ¿Qué medidas tiene tu espacio?"),
+        )
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Quiero la colonial"))
+        assertEquals("p$P_COLONIAL", r.state.projectType)
+        assertNull(r.catalog, "ya eligió: el cajón taparía su propuesta")
+
+        // Con el producto ya elegido, si pide ver otras opciones, el catálogo sí se abre.
+        modelo.programar(herramienta("planificador.catalogo", "busqueda" to "pérgolas"), texto("Estas son las pérgolas que tenemos."))
+        assertNotNull(chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "¿Qué otras pérgolas tienen?")).catalog)
     }
 
     @Test

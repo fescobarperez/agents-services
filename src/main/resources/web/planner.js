@@ -1480,10 +1480,25 @@
   /** La pista de la foto: al empezar desde una imagen no es opcional, es el punto de partida. */
   function pistaFoto() { return local.mode === 'image' ? T.photoHintMain : T.photoHint; }
 
-  /** Las medidas que Tino anotó como nota (un producto sin plantilla no las lleva en la propuesta). */
+  /** «3 x 2», «3.5 × 2 metros», «2m x 8m x 2.4»: dos o tres números separados por x. */
+  var DIMENSIONES = /(\d+(?:[.,]\d+)?)\s*(?:m(?:etros?)?\.?\s*)?[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*(?:m(?:etros?)?\.?\s*)?[x×]\s*(\d+(?:[.,]\d+)?))?/i;
+  /** Claves de nota que suelen traer las medidas: se revisan primero. */
+  var CLAVE_MEDIDAS = /medid|espacio|tama|dimens|area|área/i;
+
+  /**
+   * Las medidas que Tino anotó como nota (un producto sin plantilla no las lleva
+   * en la propuesta). La clave la elige él («medidas», «espacio»…): primero las
+   * que suenan a medidas y, en cualquiera, lo que tenga forma de medidas.
+   */
   function medidasAnotadas() {
-    var notas = estado.notes || [];
-    for (var i = 0; i < notas.length; i++) if (/medid/i.test(notas[i].key || '') && notas[i].value) return notas[i].value;
+    var notas = (estado.notes || []).slice().sort(function (a, b) {
+      return (CLAVE_MEDIDAS.test(b.key || '') ? 1 : 0) - (CLAVE_MEDIDAS.test(a.key || '') ? 1 : 0);
+    });
+    for (var i = 0; i < notas.length; i++) {
+      var d = String(notas[i].value || '').match(DIMENSIONES);
+      if (d) return [d[1], d[2], d[3]].filter(Boolean).map(function (n) { return numero(parseFloat(n.replace(',', '.'))); }).join(' × ') + ' m';
+    }
+    for (var j = 0; j < notas.length; j++) if (/medid/i.test(notas[j].key || '') && notas[j].value) return notas[j].value;
     return null;
   }
 

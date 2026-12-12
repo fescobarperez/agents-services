@@ -611,7 +611,7 @@ class ToolCatalog {
             mode = ToolMode.READ,
             description = "Anota un detalle del proyecto que NO cambia el precio (uso, ubicacion, gustos). Un valor vacio lo borra.",
             parameters = listOf(
-                ToolParameter("clave", "string", true, "Clave corta en minusculas, p. ej. uso"),
+                ToolParameter("clave", "string", true, "Clave corta en minusculas, p. ej. uso; las medidas del espacio van con clave medidas"),
                 ToolParameter("valor", "string", false, "Lo que dijo el visitante, p. ej. Patio trasero"),
             ),
         ),

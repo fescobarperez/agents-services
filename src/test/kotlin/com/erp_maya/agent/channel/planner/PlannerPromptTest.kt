@@ -55,6 +55,23 @@ class PlannerPromptTest {
     }
 
     @Test
+    fun `plazos y pagos los confirma un asesor y el boton solo se nombra cuando ya esta en pantalla`() {
+        val conWa = w.copy(contactWhatsapp = "+50255555555")
+        val sinProducto = PlannerPrompt.texto(conWa, sesion(null).copy(projectType = null), emptyList(), null, "GTQ")
+        val regla = sinProducto.lines().first { it.startsWith("11.") }
+        assertFalse(regla.contains("(boton «Contactar"), regla)
+        assertTrue(regla.contains("aparece cuando elija un producto"), regla)
+
+        val conProducto = PlannerPrompt.texto(conWa, sesion(null), emptyList(), null, "GTQ")
+        assertTrue(conProducto.lines().first { it.startsWith("11.") }.contains("(boton «Contactar a un asesor de ventas»)"))
+
+        val sinWa = PlannerPrompt.texto(w, sesion(null), emptyList(), null, "GTQ").lines().first { it.startsWith("11.") }
+        assertFalse(sinWa.contains("boton"), sinWa)
+        // Las medidas que no caben en la propuesta se anotan con una clave que el widget reconoce.
+        assertTrue(sinProducto.contains("anotalas con clave medidas"))
+    }
+
+    @Test
     fun `sin presupuesto ni opciones lo dice y no inventa semaforo`() {
         val t = PlannerPrompt.texto(w, sesion(null), emptyList(), null, "GTQ")
         assertTrue(t.contains("Presupuesto: aun no lo indica"), t)

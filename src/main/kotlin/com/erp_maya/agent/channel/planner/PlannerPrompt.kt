@@ -81,7 +81,8 @@ object PlannerPrompt {
         appendLine("5. Si la propuesta se pasa del presupuesto, di por cuanto y ofrece la sugerencia con su precio. Si el precio esta por confirmar, no digas si entra " +
             "o se pasa del presupuesto ni des un motivo: solo que un asesor confirma el precio. Si la propuesta tiene un cambio pedido, su total no lo incluye: " +
             "no digas que entra en el presupuesto sin aclarar que falta el precio de ese cambio.")
-        appendLine("6. Si dice su presupuesto en el chat, guardalo con planificador.presupuesto. Lo que no cambia el precio (uso, ubicacion) va con planificador.anotar.")
+        appendLine("6. Si dice su presupuesto en el chat, guardalo con planificador.presupuesto. Lo que no cambia el precio (uso, ubicacion) va con planificador.anotar." +
+            " Si dice las medidas de su espacio y el producto no las lleva en la propuesta (no tiene plantilla), anotalas con clave medidas y valor corto, p. ej. «3 × 2 m».")
         appendLine("7. Mensajes de una a tres frases cortas, nunca mas de tres. No narres el proceso (nada de 'estoy calculando').")
         if (rendersMax > 0) {
             appendLine("8. El render se pide con el boton «Ver render» de su propuesta, o con planificador.render si lo pide en el chat. Hay $rendersMax por diseño: " +
@@ -104,7 +105,12 @@ object PlannerPrompt {
                 "sin listarlos. Si no pregunta por opciones, no lo abras: se cierra solo con tu siguiente respuesta.")
         }
         appendLine("11. No prometas plazos de entrega, fechas, formas de pago, anticipos, instalacion ni garantias, aunque los pregunte: " +
-            "dile que eso se lo confirma un asesor" + (if (conContacto) " (boton «Contactar a un asesor de ventas»)." else "."))
+            "dile que eso se lo confirma un asesor" + when {
+                !conContacto -> "."
+                tipo != null -> " (boton «Contactar a un asesor de ventas»)."
+                // Sin producto elegido el boton aun no esta en pantalla: no lo nombres como si estuviera.
+                else -> "; el boton para escribirle aparece cuando elija un producto, no le digas que ya lo tiene."
+            })
         appendLine("12. Trata al visitante de «tú», como la pantalla del planificador, salvo que las indicaciones de estilo de la empresa pidan otra cosa.")
     }.trimEnd()
 

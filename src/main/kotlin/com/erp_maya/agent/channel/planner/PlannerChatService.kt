@@ -82,10 +82,15 @@ open class PlannerChatService(
         val respuestas = respuesta.events.filterIsInstance<AgentEvent.Card>()
             .lastOrNull { it.card == PlannerTools.CARD_RESPUESTAS }
             ?.let { PlannerTools.respuestas(it.data) }.orEmpty()
-        val catalogo = respuesta.events.filterIsInstance<AgentEvent.Card>()
+        val despues = planner.sesion(w, sid)
+        // Eligio producto en este turno: ya no se le estan ofreciendo opciones. Si
+        // Tino uso el catalogo fue para buscar ese producto, y el cajon no se abre
+        // (taparia la propuesta recien armada).
+        val eligio = despues.projectType != null && despues.projectType != s.projectType
+        val catalogo = if (eligio) null else respuesta.events.filterIsInstance<AgentEvent.Card>()
             .lastOrNull { it.card == PlannerTools.CARD_CATALOGO }
             ?.let { PlannerTools.catalogo(it.data) }
-        return PlannerReply(textos, respuestas, planner.estado(w, planner.sesion(w, sid)), catalogo)
+        return PlannerReply(textos, respuestas, planner.estado(w, despues), catalogo)
     }
 
     companion object {
