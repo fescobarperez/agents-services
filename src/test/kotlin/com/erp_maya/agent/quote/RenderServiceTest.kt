@@ -29,7 +29,7 @@ class RenderServiceTest {
         val pedidos = mutableListOf<Pedido>()
         override fun encolar(
             conversationId: Long, tenantId: Long, accountRef: String, recipient: String, modelId: Long,
-            baseMediaId: String, prompt: String, renderNumber: Int, renderMax: Int,
+            baseMediaId: String, prompt: String, renderNumber: Int, renderMax: Int, marksMediaId: String?,
         ): Long {
             pedidos += Pedido(accountRef, recipient, baseMediaId, prompt, renderNumber, renderMax)
             return pedidos.size.toLong()

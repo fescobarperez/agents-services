@@ -111,6 +111,12 @@ open class ModelRouter(proveedores: List<ModelProvider>) {
         return proveedor.editImage(model, instrucciones, foto, timeoutMs)
     }
 
+    /** Render con imagenes de referencia (la imagen marcada): un solo intento, como [editImage]. */
+    open fun editImages(model: ModelRef, instrucciones: String, imagenes: List<ImagenParaModelo>, timeoutMs: Int): ImagenGenerada {
+        val proveedor = porCodigo[model.providerCode] ?: throw UnknownProviderException(model.providerCode)
+        return proveedor.editImages(model, instrucciones, imagenes, timeoutMs)
+    }
+
     /** Render sin foto base: un solo intento con el modelo de imagenes del agente. */
     open fun generateImage(model: ModelRef, instrucciones: String, timeoutMs: Int): ImagenGenerada {
         val proveedor = porCodigo[model.providerCode] ?: throw UnknownProviderException(model.providerCode)

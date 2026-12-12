@@ -1,0 +1,49 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Marcas sobre la imagen del planificador. El visitante dibuja con un lápiz
+  # sobre el render (o la foto de su espacio) y escribe qué cambiaría en cada
+  # marca. Quedan en la sesión (trazos en coordenadas de la imagen, 0..1) con
+  # la imagen marcada ya dibujada en web_media; el siguiente render la recibe
+  # junto con la imagen limpia para ubicar cada cambio.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 290-planner-session-marks
+      author: stackline
+      comment: Marcas vigentes del visitante sobre la imagen del planificador.
+      changes:
+        - addColumn:
+            tableName: planner_sessions
+            columns:
+              - column: { name: marks, type: JSONB }
+      rollback:
+        - dropColumn: { tableName: planner_sessions, columnName: marks }
+  - changeSet:
+      id: 291-render-jobs-marks-media
+      author: stackline
+      comment: La imagen con las marcas del visitante, segunda imagen del render (web_media).
+      changes:
+        - addColumn:
+            tableName: render_jobs
+            columns:
+              - column: { name: marks_media_id, type: VARCHAR(120) }
+      rollback:
+        - dropColumn: { tableName: render_jobs, columnName: marks_media_id }
+  - changeSet:
+      id: 292-planner-events-marks-saved
+      author: stackline
+      comment: Evento marks_saved, las marcas que guardo (o quito) sobre la imagen.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE planner_events DROP CONSTRAINT ck_planner_events_kind;
+              ALTER TABLE planner_events ADD CONSTRAINT ck_planner_events_kind CHECK (kind IN
+                ('session_started', 'budget_changed', 'type_changed', 'note_changed', 'option_created', 'option_activated',
+                 'photo_uploaded', 'render_requested', 'contact_requested', 'photo_read', 'marks_saved'));
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM planner_events WHERE kind = 'marks_saved';
+              ALTER TABLE planner_events DROP CONSTRAINT ck_planner_events_kind;
+              ALTER TABLE planner_events ADD CONSTRAINT ck_planner_events_kind CHECK (kind IN
+                ('session_started', 'budget_changed', 'type_changed', 'note_changed', 'option_created', 'option_activated',
+                 'photo_uploaded', 'render_requested', 'contact_requested', 'photo_read'));

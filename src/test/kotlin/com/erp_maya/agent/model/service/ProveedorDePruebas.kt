@@ -73,6 +73,10 @@ class ProveedorDePruebas : ModelProvider {
     /** Renders pedidos: (editada sobre una foto, instrucciones). */
     val rendersPedidos = mutableListOf<Pair<Boolean, String>>()
 
+    /** Los bytes que devuelve el render (una imagen de verdad si la prueba la va a abrir, p. ej. para marcarla). */
+    @Volatile
+    var imagenRender: ByteArray = RENDER_FALSO
+
     /** Si no es null, el render falla con este motivo. */
     @Volatile
     var falloRender: String? = null
@@ -80,13 +84,21 @@ class ProveedorDePruebas : ModelProvider {
     override fun editImage(model: ModelRef, instrucciones: String, foto: ImagenParaModelo, timeoutMs: Int): ImagenGenerada {
         rendersPedidos += true to instrucciones
         falloRender?.let { throw ModelCallException(it) }
-        return ImagenGenerada(RENDER_FALSO, "image/png")
+        return ImagenGenerada(imagenRender, "image/png")
+    }
+
+    /** Cuantas imagenes recibio cada render editado (2 = con la imagen marcada). */
+    val imagenesPorRender = mutableListOf<Int>()
+
+    override fun editImages(model: ModelRef, instrucciones: String, imagenes: List<ImagenParaModelo>, timeoutMs: Int): ImagenGenerada {
+        imagenesPorRender += imagenes.size
+        return editImage(model, instrucciones, imagenes.first(), timeoutMs)
     }
 
     override fun generateImage(model: ModelRef, instrucciones: String, timeoutMs: Int): ImagenGenerada {
         rendersPedidos += false to instrucciones
         falloRender?.let { throw ModelCallException(it) }
-        return ImagenGenerada(RENDER_FALSO, "image/png")
+        return ImagenGenerada(imagenRender, "image/png")
     }
 
     /** Respuestas programadas, que se consumen en orden. */
@@ -103,6 +115,8 @@ class ProveedorDePruebas : ModelProvider {
         esquemasVistos.clear()
         lecturasPedidas.clear()
         rendersPedidos.clear()
+        imagenesPorRender.clear()
+        imagenRender = RENDER_FALSO
         falloRender = null
     }
 

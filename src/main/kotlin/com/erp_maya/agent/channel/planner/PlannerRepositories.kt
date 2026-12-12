@@ -103,7 +103,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         jdbc.prepareStatement(
             """
             SELECT id, channel_id, tenant_id, budget, project_type, notes::text AS notes, active_letter, created_at, expires_at,
-                   photo_media_id, renders_used
+                   photo_media_id, renders_used, marks::text AS marks
             FROM planner_sessions WHERE id = ? AND channel_id = ? AND expires_at > now()
             """.trimIndent(),
         ) { st ->
@@ -121,6 +121,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
                 expiresAt = rs.getTimestamp("expires_at").toInstant(),
                 photoMediaId = rs.getString("photo_media_id"),
                 rendersUsed = rs.getInt("renders_used"),
+                marks = leer(rs.getString("marks"), Argument.of(PlannerMarks::class.java)),
             ))
         }.firstOrNull()
 
@@ -246,6 +247,26 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         if (mediaId != null) evento(sessionId, EV_FOTO, mapOf("media" to mediaId))
     }
 
+    /** Las marcas que dibujo sobre una imagen (null las quita). */
+    @Transactional
+    open fun guardarMarcas(sessionId: String, marks: PlannerMarks?, vence: Instant) {
+        jdbc.prepareStatement("UPDATE planner_sessions SET marks = ?::jsonb, last_activity_at = now(), expires_at = ? WHERE id = ?") { st ->
+            st.setString(1, marks?.let { json.writeValueAsString(it) })
+            st.setTimestamp(2, Timestamp.from(vence))
+            st.setString(3, sessionId)
+            st.executeUpdate()
+        }
+        evento(sessionId, EV_MARCAS, mapOf("media" to marks?.media, "count" to (marks?.items?.size ?: 0)))
+    }
+
+    /** El render que aplica las marcas: al salir, las de un render se dan por hechas. */
+    @Transactional
+    open fun marcasEnRender(sessionId: String, jobId: Long) {
+        jdbc.prepareStatement(
+            "UPDATE planner_sessions SET marks = jsonb_set(marks, '{job}', to_jsonb(?::bigint)) WHERE id = ? AND marks IS NOT NULL",
+        ) { st -> st.setLong(1, jobId); st.setString(2, sessionId); st.executeUpdate() }
+    }
+
     /** ¿Tino ya vio esta foto del espacio? Se le muestra una sola vez: su lectura queda en la conversacion. */
     @Transactional(readOnly = true)
     open fun fotoLeida(sessionId: String, mediaId: String): Boolean =
@@ -314,10 +335,21 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
 
     /** La cola termino el render: queda listo con su imagen. */
     @Transactional
-    open fun renderListo(jobId: Long, mediaId: String): Boolean =
-        jdbc.prepareStatement("UPDATE planner_options SET render_status = 'ready', render_media_id = ? WHERE render_job_id = ?") { st ->
+    open fun renderListo(jobId: Long, mediaId: String): Boolean {
+        val listo = jdbc.prepareStatement("UPDATE planner_options SET render_status = 'ready', render_media_id = ? WHERE render_job_id = ?") { st ->
             st.setString(1, mediaId); st.setLong(2, jobId); st.executeUpdate()
         } > 0
+        // Las marcas de un render que este render aplico ya estan en la imagen nueva.
+        // Las de la foto siguen: dicen donde va el proyecto en su espacio.
+        jdbc.prepareStatement(
+            """
+            UPDATE planner_sessions SET marks = NULL
+            WHERE id IN (SELECT session_id FROM planner_options WHERE render_job_id = ?)
+              AND marks->>'letter' IS NOT NULL AND marks->>'job' = ?
+            """.trimIndent(),
+        ) { st -> st.setLong(1, jobId); st.setString(2, jobId.toString()); st.executeUpdate() }
+        return listo
+    }
 
     /**
      * No se pudo (o no se pudo encolar): se descuenta del tope. Si la opcion
@@ -433,6 +465,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         /** La foto del espacio llego a Tino (se leyo en un turno de la conversacion). */
         const val EV_FOTO_LEIDA = "photo_read"
         const val EV_RENDER = "render_requested"
+        const val EV_MARCAS = "marks_saved"
         const val EV_CONTACTO = "contact_requested"
 
         /** Respuestas de [reservarRender] que no son un numero de render. */

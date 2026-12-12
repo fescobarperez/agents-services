@@ -35,6 +35,22 @@ class PlannerPromptTest {
     )
 
     @Test
+    fun `el agente ve las marcas vigentes y sabe que son cambios para la propuesta nueva`() {
+        val marcas = PlannerMarks("wm_b", "B", "wm_c", listOf(PlannerMark(1, "la cubierta en madera", listOf(listOf(0.5, 0.1)))))
+        val conRender = opcion("B", "24800.00", "A").copy(renderStatus = PlannerService.RENDER_LISTO, renderMediaId = "wm_b")
+        val t = PlannerPrompt.texto(w, sesion("20000", "B").copy(marks = marcas), listOf(opcion("A", "16400.00"), conRender), pergola(), "GTQ", rendersMax = 3)
+        assertTrue(t.contains("- Marcas que dibujo con el lapiz sobre el render de la propuesta B (el siguiente render de esa propuesta, " +
+            "o de una que salga de ella, las aplica): 1) arriba al centro: la cubierta en madera."), t)
+        assertTrue(t.contains("13. Puede marcar con un lapiz"), t)
+        // Ya salio otro render de B: esas marcas ya no estan en pantalla.
+        val otro = PlannerPrompt.texto(w, sesion("20000", "B").copy(marks = marcas),
+            listOf(conRender.copy(renderMediaId = "wm_nuevo")), pergola(), "GTQ", rendersMax = 3)
+        assertFalse(otro.contains("Marcas que dibujo"), otro)
+        // Sin renders no hay lapiz.
+        assertFalse(PlannerPrompt.texto(w, sesion("20000"), emptyList(), pergola(), "GTQ").contains("13. "))
+    }
+
+    @Test
     fun `el agente ve el presupuesto, las opciones con su semaforo y los codes`() {
         val t = PlannerPrompt.texto(w, sesion("20000", "B", mapOf("uso" to "Patio trasero")),
             listOf(opcion("A", "16400.00"), opcion("B", "24800.00", "A")), pergola(), "GTQ")

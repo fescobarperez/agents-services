@@ -50,6 +50,14 @@ interface ModelProvider {
         throw ModelCallException("El proveedor '$providerCode' no edita imagenes")
 
     /**
+     * Edita la primera imagen con las demas de referencia (p. ej. la misma con
+     * las marcas del visitante). Con una sola, es [editImage].
+     */
+    fun editImages(model: ModelRef, instrucciones: String, imagenes: List<ImagenParaModelo>, timeoutMs: Int): ImagenGenerada =
+        if (imagenes.size == 1) editImage(model, instrucciones, imagenes[0], timeoutMs)
+        else throw ModelCallException("El proveedor '$providerCode' no edita con varias imagenes")
+
+    /**
      * Genera una imagen desde cero segun las instrucciones (el render del
      * planificador cuando el visitante no subio foto de su espacio).
      */

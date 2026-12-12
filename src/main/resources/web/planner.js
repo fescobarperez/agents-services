@@ -69,6 +69,15 @@
       powered: 'Con tecnología de Corvex',
       viewFull: 'Ver imagen completa', close: 'Cerrar', zoomIn: 'Acercar', zoomOut: 'Alejar', fit: 'Ajustar a la pantalla',
       zoomHint: 'Rueda, pellizca o doble clic para acercar · arrastra para moverte · Esc para cerrar',
+      markDraw: 'Marcar cambios en la imagen', markTitle: 'Marca lo que quieres cambiar',
+      markHint: 'Dibuja sobre la imagen con el dedo o el mouse y escribe qué cambiarías en cada marca.',
+      markList: 'Tus marcas', markEmpty: 'Aún no hay marcas: dibuja sobre lo que quieres cambiar.',
+      markPlaceholder: '¿Qué cambiarías aquí?', markUndo: 'Deshacer', markClear: 'Borrar todas', markRemove: 'Quitar la marca {n}',
+      markSend: 'Enviar a {n}', markSave: 'Guardar marcas', markDrop: 'Quitar las marcas',
+      markMissing: 'Escribe qué cambiarías en la marca {n}.', markMax: 'Puedes hacer hasta {n} marcas.',
+      markMsg1: 'Marqué 1 cosa en la imagen: {l}', markMsgN: 'Marqué {n} cosas en la imagen: {l}',
+      markHide: 'Ocultar marcas', markShow: 'Mostrar marcas',
+      seeRenderMarks: 'Ver render con tus marcas', anotherRenderMarks: 'Otra imagen con tus marcas (quedan {n})',
       startTitle: '¿Cómo quieres planificar tu proyecto?', startHint: 'Elige una forma de empezar. En todas ves precios reales.',
       modeCatalog: 'Planificar con catálogo', modeCatalogHint: 'Elige un producto del catálogo y arma tu propuesta con tus medidas.',
       modeChat: 'Planificar con chat', modeChatHint: 'Cuéntale tu idea a {n} y arma tu propuesta conversando.',
@@ -120,6 +129,15 @@
       powered: 'Powered by Corvex',
       viewFull: 'View full image', close: 'Close', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to screen',
       zoomHint: 'Scroll, pinch or double-click to zoom · drag to move · Esc to close',
+      markDraw: 'Mark changes on the image', markTitle: 'Mark what you want to change',
+      markHint: 'Draw on the image with your finger or mouse and write what you would change at each mark.',
+      markList: 'Your marks', markEmpty: 'No marks yet: draw over what you want to change.',
+      markPlaceholder: 'What would you change here?', markUndo: 'Undo', markClear: 'Clear all', markRemove: 'Remove mark {n}',
+      markSend: 'Send to {n}', markSave: 'Save marks', markDrop: 'Remove the marks',
+      markMissing: 'Write what you would change at mark {n}.', markMax: 'You can make up to {n} marks.',
+      markMsg1: 'I marked 1 thing on the image: {l}', markMsgN: 'I marked {n} things on the image: {l}',
+      markHide: 'Hide marks', markShow: 'Show marks',
+      seeRenderMarks: 'See render with your marks', anotherRenderMarks: 'Another image with your marks ({n} left)',
       startTitle: 'How do you want to plan your project?', startHint: 'Pick a way to start. You get real prices either way.',
       modeCatalog: 'Plan from the catalog', modeCatalogHint: 'Pick a product from the catalog and build your proposal with your measures.',
       modeChat: 'Plan by chatting', modeChatHint: 'Tell {n} your idea and build your proposal in a conversation.',
@@ -156,6 +174,8 @@
   var aviso = null;
   /** Mientras un render está en camino se consulta el estado cada pocos segundos. */
   var consulta = null, consultaHasta = 0;
+  // Las marcas sobre la imagen del escenario se pueden ocultar (solo en esta pantalla).
+  var marcasOcultas = false;
   var MAX_LADO = 1600, CALIDAD = 0.82, CADA_MS = 3000, ESPERA_MAX_MS = 180000;
   /** Productos de cada categoría (la lista del servidor), mientras la página está abierta. */
   var productos = {}, cargando = {}, fallos = {};
@@ -299,6 +319,10 @@
     upload: LINEA + '<path d="M12 15.5V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15.5v3.2A1.3 1.3 0 0 0 5.3 20h13.4a1.3 1.3 0 0 0 1.3-1.3v-3.2"/></svg>',
     check: LINEA + '<path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
     reiniciar: LINEA + '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>',
+    lapiz: LINEA + '<path d="M4 20l1-4.2L15.6 5.2a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19 4 20z"/><path d="m13.8 7 3.2 3.2"/></svg>',
+    ojo: LINEA + '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    ojoNo: LINEA + '<path d="M3 3l18 18"/><path d="M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.1 3.9M6.4 7.4A16.6 16.6 0 0 0 2.5 12S6 18.5 12 18.5c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></svg>',
+    deshacer: LINEA + '<path d="M9 6.5 4.5 11 9 15.5"/><path d="M5 11h9.5a5 5 0 0 1 0 10H12"/></svg>',
   };
   // Fondo del render vacío: un patrón de íconos de línea (Tino, pérgola, lámpara, regla, planta,
   // sofá, lápiz, casa, martillo) que se usa como máscara: toma el color del planificador, muy tenue.
@@ -526,6 +550,15 @@
     '.render.zoomable img{cursor:zoom-in}',
     '.render .expand{position:absolute;top:14px;right:14px;width:38px;height:38px;border:0;border-radius:999px;background:rgba(31,27,23,.72);color:#fff;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}',
     '.render .expand:hover{background:rgba(31,27,23,.9)}.render .expand:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    // El lápiz para marcar cambios (y el ojo para mostrar u ocultar las marcas), junto a ⤢.
+    '.render .lapiz,.render .ojo{position:absolute;top:14px;width:38px;height:38px;border:0;border-radius:999px;background:rgba(31,27,23,.72);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2);padding:0}',
+    '.render .lapiz{right:60px}.render .ojo{right:106px}.render .lapiz svg,.render .ojo svg{width:18px;height:18px}',
+    '.render .lapiz:hover,.render .ojo:hover{background:rgba(31,27,23,.9)}.render .lapiz:focus-visible,.render .ojo:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '.render.con-lapiz .pildora{max-width:calc(100% - 126px)}.render.con-ojo .pildora{max-width:calc(100% - 172px)}',
+    '.render svg.marcas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}',
+    // Angosto, el chat va debajo del render: el lápiz y el ojo bajan a la esquina libre y la píldora conserva su ancho.
+    '@container (max-width:819px){.render .lapiz,.render .ojo{top:auto;bottom:14px}.render .lapiz{right:14px}.render .ojo{right:60px}',
+    '.render.con-lapiz .pildora,.render.con-ojo .pildora{max-width:calc(100% - 80px)}}',
     // Abajo a la izquierda: abajo a la derecha lo tapa el chat.
     '.render .tag{position:absolute;left:14px;bottom:14px;background:rgba(31,27,23,.82);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px}',
     '.render .tag.arriba{top:14px;bottom:auto}.render.con-pildora .tag.arriba{top:52px}',
@@ -1349,6 +1382,7 @@
       img.alt = T.renderAlt;
       ui.render.appendChild(img);
       ampliable(img, T.optionLabel + ' · ' + o.title);
+      marcable(img, r.url);
       ui.render.appendChild(el('span', 'tag', T.illustrative));
       if (ver) { var acc1 = el('div', 'ract otra'); acc1.appendChild(ver); ui.render.appendChild(acc1); }
       return;
@@ -1362,6 +1396,7 @@
       ui.render.appendChild(suya);
       ui.render.appendChild(el('span', 'tag arriba', T.photo));
       ampliable(suya, T.photo);
+      marcable(suya, estado.photo.url);
       if (r && (r.status === 'pending' || r.status === 'failed')) {
         var aviso2 = el('div', 'rwait');
         if (r.status === 'pending') aviso2.appendChild(el('div', 'spin'));
@@ -1412,7 +1447,10 @@
     if ((u.max || 0) - (u.used || 0) <= 0) return null;
     var quedan = (u.max || 0) - (u.used || 0);
     // Otra imagen gasta uno más de los del diseño: que se vea cuántos quedan.
-    var texto = !r ? T.seeRender : r.status === 'failed' ? T.retry : f(T.anotherRenderLeft, { n: quedan });
+    // Con marcas que este render aplica, el botón lo dice.
+    var conMarcas = !!(estado.marks && estado.marks.forActive);
+    var texto = !r ? (conMarcas ? T.seeRenderMarks : T.seeRender) : r.status === 'failed' ? T.retry
+      : f(conMarcas ? T.anotherRenderMarks : T.anotherRenderLeft, { n: quedan });
     var b = boton('rbtn', texto, function () { pedirRender(o.letter); });
     if (ui.rver) {
       b.innerHTML = ICONOS.image;
@@ -1727,6 +1765,365 @@
       document.documentElement.style.overflow = overflowPrevio;
       if (cap.parentNode) cap.parentNode.removeChild(cap);
       // Vuelve el foco al botón que lo abrió, si sigue en pantalla.
+      if (origen && origen.isConnected) try { origen.focus(); } catch (err) { /* nada */ }
+    }
+  }
+
+  // ── marcas sobre la imagen ──────────────────────────────────────────────
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  // El mismo rojo con que el servidor las dibuja para el render.
+  var ROJO_MARCA = '#FF2D55';
+  var MAX_MARCAS = 8, MAX_PUNTOS = 400, LARGO_MARCA = 200;
+
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+
+  /**
+   * Dibuja las marcas en un SVG cuyo viewBox es la imagen (nw × nh). `k` son
+   * los px de pantalla por unidad: trazos y números miden lo mismo en pantalla
+   * sea cual sea el tamaño de la imagen.
+   */
+  function trazarMarcas(svg, items, nw, nh, k) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var u = 1 / (k || 1);
+    items.forEach(function (m) {
+      var pts = m.points || [];
+      if (!pts.length) return;
+      if (pts.length === 1) {
+        svg.appendChild(svgEl('circle', { cx: pts[0][0] * nw, cy: pts[0][1] * nh, r: 6 * u, fill: ROJO_MARCA, stroke: '#fff', 'stroke-width': 2 * u }));
+        return;
+      }
+      var d = 'M' + pts.map(function (p) { return (p[0] * nw).toFixed(1) + ' ' + (p[1] * nh).toFixed(1); }).join('L');
+      var base = { d: d, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+      svg.appendChild(svgEl('path', Object.assign({ stroke: '#fff', 'stroke-width': 7 * u }, base)));
+      svg.appendChild(svgEl('path', Object.assign({ stroke: ROJO_MARCA, 'stroke-width': 3.5 * u }, base)));
+    });
+    // Los números encima de todos los trazos, al inicio de cada uno.
+    items.forEach(function (m, i) {
+      var p = (m.points || [])[0];
+      if (!p) return;
+      var r = 11 * u;
+      var cx = Math.min(Math.max(p[0] * nw, r + u), nw - r - u), cy = Math.min(Math.max(p[1] * nh, r + u), nh - r - u);
+      svg.appendChild(svgEl('circle', { cx: cx, cy: cy, r: r, fill: ROJO_MARCA, stroke: '#fff', 'stroke-width': 2 * u }));
+      var t = svgEl('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#fff',
+        'font-size': 12 * u, 'font-weight': 700, 'font-family': 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif' });
+      t.textContent = String(m.n || i + 1);
+      svg.appendChild(t);
+    });
+  }
+
+  /**
+   * Las marcas sobre la imagen del escenario. La imagen va recortada
+   * (object-fit: cover), igual que el SVG con «slice»: coinciden punto a punto.
+   */
+  function capaMarcas(img, items) {
+    var svg = svgEl('svg', { 'class': 'marcas', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
+    function dibujar() {
+      var nw = img.naturalWidth, nh = img.naturalHeight;
+      if (!nw || !nh || !svg.isConnected) return;
+      svg.setAttribute('viewBox', '0 0 ' + nw + ' ' + nh);
+      var r = svg.getBoundingClientRect();
+      trazarMarcas(svg, items, nw, nh, Math.max(r.width / nw, r.height / nh) || 1);
+    }
+    if (img.complete) setTimeout(dibujar, 0); else img.addEventListener('load', dibujar);
+    if (window.ResizeObserver) new ResizeObserver(dibujar).observe(svg);
+    return svg;
+  }
+
+  /**
+   * El lápiz sobre el render o la foto del escenario (solo si el planificador
+   * hace renders: las marcas son para el siguiente). Si ya marcó esa imagen,
+   * se ven sus marcas, que se pueden ocultar.
+   */
+  function marcable(img, rutaImg) {
+    var u = estado.renders || {};
+    if (!((u.max || 0) > 0) || !local.session) return;
+    var m = estado.marks && estado.marks.image === rutaImg ? estado.marks : null;
+    if (m && !marcasOcultas) ui.render.appendChild(capaMarcas(img, m.items));
+    var b = boton('lapiz', null, function () { abrirMarcas(img.src, rutaImg, m ? m.items : [], b); });
+    b.innerHTML = ICONOS.lapiz;
+    b.title = T.markDraw;
+    b.setAttribute('aria-label', T.markDraw);
+    ui.render.appendChild(b);
+    ui.render.classList.add('con-lapiz');
+    if (!m) return;
+    var ojo = botonLibre('ojo', null, function () { marcasOcultas = !marcasOcultas; pintar(); });
+    ojo.innerHTML = marcasOcultas ? ICONOS.ojo : ICONOS.ojoNo;
+    ojo.title = marcasOcultas ? T.markShow : T.markHide;
+    ojo.setAttribute('aria-label', ojo.title);
+    ojo.setAttribute('aria-pressed', marcasOcultas ? 'false' : 'true');
+    ui.render.appendChild(ojo);
+    ui.render.classList.add('con-ojo');
+  }
+
+  /** «Marqué 2 cosas en la imagen: 1) …; 2) …», dentro del largo de un mensaje (Tino tiene el texto completo). */
+  function textoMarcas(items) {
+    var plantilla = items.length === 1 ? T.markMsg1 : T.markMsgN;
+    var espacio = Math.max(40, Math.floor((560 - f(plantilla, { n: items.length, l: '' }).length) / items.length) - 5);
+    return f(plantilla, { n: items.length, l: items.map(function (m, i) {
+      var c = m.comment.length > espacio ? m.comment.slice(0, espacio - 1).trim() + '…' : m.comment;
+      return (i + 1) + ') ' + c;
+    }).join('; ') });
+  }
+
+  var EDITOR_CSS = [
+    ':host{all:initial;font-family:inherit}',
+    '*{box-sizing:border-box}',
+    '.v{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(17,14,11,.97);color:#fff;',
+    'font-family:inherit;-webkit-font-smoothing:antialiased;animation:pl-in .18s ease-out}',
+    '@keyframes pl-in{from{opacity:0}to{opacity:1}}',
+    '.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}',
+    '.bar span{min-width:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.tools{display:flex;gap:6px;flex:none}',
+    '.tools button{height:40px;min-width:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);',
+    'color:#fff;font:inherit;font-size:14px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}',
+    '.tools button svg{width:18px;height:18px;flex:none}',
+    '.tools button:hover:not(:disabled){background:rgba(255,255,255,.18)}.tools button:disabled{opacity:.4;cursor:default}',
+    '.tools button:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '.main{flex:1;min-height:0;display:flex;gap:16px;padding:0 16px 16px}',
+    '.lienzo{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}',
+    '.marco{position:relative;flex:none;border-radius:6px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.4)}',
+    '.marco img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}',
+    '.trazos{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}',
+    '.panel{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;background:#fff;color:#1f1b17;border-radius:16px;padding:18px;min-height:0}',
+    '.panel .tit{font-size:16px}',
+    '.panel .hint{margin:0;color:#6f655c;font-size:13px;line-height:1.45}',
+    '.lista{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px}',
+    '.vacia{margin:0;color:#8a8077;font-size:13px;padding:14px;border:1.5px dashed #e3dcd3;border-radius:12px;text-align:center}',
+    '.fila{display:flex;gap:8px;align-items:flex-start}',
+    '.fila .n{width:26px;height:26px;flex:none;border-radius:50%;background:' + ROJO_MARCA + ';color:#fff;font-size:13px;font-weight:700;',
+    'display:grid;place-items:center;margin-top:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #f3c4cf}',
+    '.fila textarea{flex:1;min-width:0;resize:none;border:1px solid #e3dcd3;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;',
+    'color:inherit;background:#fff;line-height:1.4}',
+    '.fila textarea:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}',
+    '.fila textarea.mal{border-color:#c62828}',
+    '.fila .x{flex:none;border:0;background:none;color:#8a8077;font-size:15px;padding:8px 4px;cursor:pointer;line-height:1}',
+    '.fila .x:hover{color:#1f1b17}.fila .x:focus-visible{outline:2px solid var(--c);border-radius:6px}',
+    '.err{margin:0;color:#c62828;font-size:13px}.err:empty{display:none}',
+    '.pie{display:flex;gap:10px;align-items:center}',
+    '.pie .ghost{border:0;background:none;color:#6f655c;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px 2px}',
+    '.pie .ghost:disabled{opacity:.4;cursor:default;text-decoration:none}',
+    '.pie .primary{margin-left:auto;border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:14px;',
+    'padding:11px 20px;cursor:pointer}',
+    '.pie .primary:disabled{opacity:.5;cursor:default}.pie .primary:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
+    '@media (max-width:700px){.main{flex-direction:column;gap:10px;padding:0 10px 10px}',
+    '.panel{width:auto;max-height:46vh;padding:14px;border-radius:14px}.panel .hint{display:none}.bar{padding:10px}.tools .lbl{display:none}}',
+  ].join('');
+
+  /**
+   * El editor de marcas, sobre toda la página (como el visor): la imagen
+   * entera, sin recortes, para dibujar encima con el dedo o el mouse, y a un
+   * lado (abajo en el teléfono) la lista de marcas con lo que cambiaría en
+   * cada una. Al enviar, se guardan y, con chat, se le cuentan a Tino.
+   */
+  function abrirMarcas(src, rutaImg, previas, origen) {
+    var cap = document.createElement('div');
+    cap.setAttribute('data-stackline-planner-marcas', '');
+    cap.setAttribute('data-lenis-prevent', '');
+    document.body.appendChild(cap);
+    var sr = cap.attachShadow ? cap.attachShadow({ mode: 'open' }) : cap;
+    var estilo = el('style'); estilo.textContent = EDITOR_CSS; sr.appendChild(estilo);
+    var v = el('div', 'v');
+    v.setAttribute('role', 'dialog');
+    v.setAttribute('aria-modal', 'true');
+    v.setAttribute('aria-label', T.markTitle);
+    v.style.setProperty('--c', ui.color);
+    v.style.setProperty('--on', contraste(ui.color));
+    v.style.setProperty('--c-soft', mezclar(ui.color, '#ffffff', 0.85));
+
+    function herramienta(icono, texto, accion) {
+      var b = el('button');
+      b.type = 'button';
+      b.title = texto;
+      b.setAttribute('aria-label', texto);
+      b.innerHTML = icono;
+      if (icono.indexOf('<svg') === 0) b.appendChild(el('span', 'lbl', texto));
+      b.addEventListener('click', accion);
+      return b;
+    }
+    var bar = el('div', 'bar');
+    bar.appendChild(el('span', null, T.markTitle));
+    var tools = el('div', 'tools');
+    var deshacer = herramienta(ICONOS.deshacer, T.markUndo, quitarUltima);
+    var cerrarBtn = herramienta('✕', T.close, cerrar);
+    tools.appendChild(deshacer);
+    tools.appendChild(cerrarBtn);
+    bar.appendChild(tools);
+
+    var main = el('div', 'main');
+    var lienzo = el('div', 'lienzo');
+    var marco = el('div', 'marco');
+    var img = el('img');
+    img.alt = '';
+    img.draggable = false;
+    marco.appendChild(img);
+    var svg = svgEl('svg', { 'class': 'trazos', preserveAspectRatio: 'none', role: 'img', 'aria-label': T.markHint });
+    marco.appendChild(svg);
+    lienzo.appendChild(marco);
+
+    var panel = el('div', 'panel');
+    panel.appendChild(el('b', 'tit', T.markList));
+    panel.appendChild(el('p', 'hint', T.markHint));
+    var lista = el('div', 'lista');
+    panel.appendChild(lista);
+    var error = el('p', 'err');
+    error.setAttribute('role', 'alert');
+    panel.appendChild(error);
+    var pie = el('div', 'pie');
+    var borrar = el('button', 'ghost', T.markClear);
+    borrar.type = 'button';
+    borrar.addEventListener('click', function () { marcas = []; error.textContent = ''; pintarTrazos(); pintarLista(); });
+    var enviarBtn = el('button', 'primary');
+    enviarBtn.type = 'button';
+    enviarBtn.addEventListener('click', guardarTodo);
+    pie.appendChild(borrar);
+    pie.appendChild(enviarBtn);
+    panel.appendChild(pie);
+    main.appendChild(lienzo);
+    main.appendChild(panel);
+    v.appendChild(bar);
+    v.appendChild(main);
+    sr.appendChild(v);
+    var overflowPrevio = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+
+    var marcas = (previas || []).map(function (m) { return { points: m.points.slice(), comment: m.comment || '' }; });
+    var habia = marcas.length > 0;
+    var actual = null, nw = 0, nh = 0, k = 1;
+
+    /** La imagen entera dentro del espacio libre; el SVG la cubre exacta. */
+    function medir() {
+      nw = img.naturalWidth; nh = img.naturalHeight;
+      if (!nw || !nh) return;
+      var W = Math.max(lienzo.clientWidth, 50), H = Math.max(lienzo.clientHeight, 50);
+      k = Math.min(W / nw, H / nh);
+      marco.style.width = Math.round(nw * k) + 'px';
+      marco.style.height = Math.round(nh * k) + 'px';
+      svg.setAttribute('viewBox', '0 0 ' + nw + ' ' + nh);
+      pintarTrazos();
+    }
+    function pintarTrazos() {
+      if (!nw) return;
+      var todas = marcas.map(function (m, i) { return { n: i + 1, points: m.points }; });
+      if (actual) todas.push({ n: marcas.length + 1, points: actual.points });
+      trazarMarcas(svg, todas, nw, nh, k);
+    }
+    function pintarLista(enfocarUltima) {
+      lista.textContent = '';
+      if (!marcas.length) lista.appendChild(el('p', 'vacia', T.markEmpty));
+      marcas.forEach(function (m, i) {
+        var fila = el('div', 'fila');
+        fila.appendChild(el('span', 'n', String(i + 1)));
+        var t = el('textarea');
+        t.rows = 2;
+        t.maxLength = LARGO_MARCA;
+        t.placeholder = T.markPlaceholder;
+        t.value = m.comment;
+        t.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
+        t.addEventListener('input', function () { m.comment = t.value; error.textContent = ''; t.classList.remove('mal'); });
+        // Enter termina la marca (Mayús+Enter, salto de línea).
+        t.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); t.blur(); } });
+        fila.appendChild(t);
+        var x = el('button', 'x', '✕');
+        x.type = 'button';
+        x.title = f(T.markRemove, { n: i + 1 });
+        x.setAttribute('aria-label', x.title);
+        x.addEventListener('click', function () { marcas.splice(i, 1); error.textContent = ''; pintarTrazos(); pintarLista(); });
+        fila.appendChild(x);
+        lista.appendChild(fila);
+        if (enfocarUltima && i === marcas.length - 1) setTimeout(function () { t.focus(); }, 0);
+      });
+      deshacer.disabled = !marcas.length;
+      borrar.disabled = !marcas.length;
+      enviarBtn.textContent = !marcas.length && habia ? T.markDrop : config.chat ? f(T.markSend, { n: T.tinoName }) : T.markSave;
+      enviarBtn.disabled = !marcas.length && !habia;
+    }
+    function quitarUltima() {
+      if (!marcas.length) return;
+      marcas.pop();
+      error.textContent = '';
+      pintarTrazos();
+      pintarLista();
+    }
+    /** El punto bajo el dedo, de 0 a 1 sobre la imagen. */
+    function punto(e) {
+      var r = marco.getBoundingClientRect();
+      var x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      return [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000];
+    }
+    svg.addEventListener('pointerdown', function (e) {
+      if (e.button > 0 || actual) return;
+      if (marcas.length >= MAX_MARCAS) { error.textContent = f(T.markMax, { n: MAX_MARCAS }); return; }
+      e.preventDefault();
+      try { svg.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+      actual = { points: [punto(e)], comment: '' };
+      pintarTrazos();
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!actual) return;
+      var eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      (eventos.length ? eventos : [e]).forEach(function (ev) {
+        var p = punto(ev), u = actual.points[actual.points.length - 1];
+        if (actual.points.length < MAX_PUNTOS && Math.abs(p[0] - u[0]) + Math.abs(p[1] - u[1]) > 0.004) actual.points.push(p);
+      });
+      pintarTrazos();
+    });
+    function terminarTrazo() {
+      if (!actual) return;
+      marcas.push(actual);
+      actual = null;
+      error.textContent = '';
+      pintarTrazos();
+      pintarLista(true);
+    }
+    svg.addEventListener('pointerup', terminarTrazo);
+    svg.addEventListener('pointercancel', terminarTrazo);
+
+    function guardarTodo() {
+      for (var i = 0; i < marcas.length; i++) {
+        if (!marcas[i].comment.trim()) {
+          error.textContent = f(T.markMissing, { n: i + 1 });
+          var ts = lista.querySelectorAll('textarea');
+          if (ts[i]) { ts[i].classList.add('mal'); ts[i].focus(); }
+          return;
+        }
+      }
+      var items = marcas.map(function (m) { return { points: m.points, comment: m.comment.replace(/\s+/g, ' ').trim() }; });
+      enviarBtn.disabled = true;
+      pedir('POST', ruta('/marks'), { image: rutaImg, marks: items }).then(function (res) {
+        if (!res.ok) { enviarBtn.disabled = false; error.textContent = motivo(res); return; }
+        cerrar();
+        estado = res.data;
+        aviso = null;
+        marcasOcultas = false;
+        guardar();
+        pintar();
+        // Con chat, se le cuentan a Tino: arma la propuesta con esos cambios.
+        if (items.length && config.chat) enviar(textoMarcas(items));
+      });
+    }
+
+    function tecla(e) {
+      var escribiendoAqui = sr.activeElement && sr.activeElement.tagName === 'TEXTAREA';
+      if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !escribiendoAqui) { e.preventDefault(); quitarUltima(); }
+    }
+    document.addEventListener('keydown', tecla, true);
+    window.addEventListener('resize', medir);
+    img.addEventListener('load', medir);
+    img.src = src;
+    if (img.complete) medir();
+    pintarLista();
+    cerrarBtn.focus();
+
+    function cerrar() {
+      document.removeEventListener('keydown', tecla, true);
+      window.removeEventListener('resize', medir);
+      document.documentElement.style.overflow = overflowPrevio;
+      if (cap.parentNode) cap.parentNode.removeChild(cap);
       if (origen && origen.isConnected) try { origen.focus(); } catch (err) { /* nada */ }
     }
   }

@@ -31,6 +31,15 @@ class PlannerContactoTest {
     )
 
     @Test
+    fun `el mensaje lleva las marcas que dejo sobre la imagen`() {
+        val b = opcion("B", "24800.00", render = 9)
+        val t = PlannerContacto.mensaje(widget(), sesion, listOf(b), b, null, null, "GTQ", marcas = "1) abajo al centro: la isla toda en madera")
+        assertTrue(t.contains("Notas: uso: Patio trasero\nMarcas en la imagen: 1) abajo al centro: la isla toda en madera\n"), t)
+        assertTrue(PlannerContacto.mensaje(widget("en"), sesion, listOf(b), b, null, null, "GTQ", marcas = "1) x").contains("Marks on the image: 1) x"))
+        assertFalse(PlannerContacto.mensaje(widget(), sesion, listOf(b), b, null, null, "GTQ").contains("Marcas"))
+    }
+
+    @Test
     fun `el mensaje lleva el presupuesto, la opcion elegida, las otras, las notas y el render`() {
         val a = opcion("A", "16400.00", render = 3)
         val b = opcion("B", "24800.00", render = 9)

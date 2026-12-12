@@ -169,18 +169,30 @@ abstract class OpenAiCompatibleModelProvider(
      * tamaño automatico: suficiente para mostrar la idea en WhatsApp sin
      * pagar la calidad maxima.
      */
-    override fun editImage(model: ModelRef, instrucciones: String, foto: ImagenParaModelo, timeoutMs: Int): ImagenGenerada {
+    override fun editImage(model: ModelRef, instrucciones: String, foto: ImagenParaModelo, timeoutMs: Int): ImagenGenerada =
+        editImages(model, instrucciones, listOf(foto), timeoutMs)
+
+    /**
+     * Con varias imagenes van como `image[]` (los modelos gpt-image las
+     * aceptan; la primera es la que se edita). dall-e solo recibe una: la ultima,
+     * que es la que trae las indicaciones dibujadas.
+     */
+    override fun editImages(model: ModelRef, instrucciones: String, imagenes: List<ImagenParaModelo>, timeoutMs: Int): ImagenGenerada {
+        require(imagenes.isNotEmpty()) { "Falta la imagen a editar" }
         val proveedor = proveedores.byCode(providerCode)
             ?: throw ModelCallException("El proveedor '$providerCode' no esta configurado o esta inactivo")
-        val extension = foto.mimeType.substringAfter('/').replace("jpeg", "jpg")
+        val enviar = if (model.modelName.startsWith("dall-e")) listOf(imagenes.last()) else imagenes
+        val campo = if (enviar.size > 1) "image[]" else "image"
         val partes = listOf(
             ProviderHttpClients.Parte("model", model.modelName),
             ProviderHttpClients.Parte("prompt", instrucciones),
             ProviderHttpClients.Parte("size", "auto"),
             ProviderHttpClients.Parte("quality", "medium"),
             ProviderHttpClients.Parte("n", "1"),
-            ProviderHttpClients.Parte("image", archivo = "foto.$extension", mimeType = foto.mimeType, contenido = foto.bytes),
-        )
+        ) + enviar.mapIndexed { i, foto ->
+            val extension = foto.mimeType.substringAfter('/').replace("jpeg", "jpg")
+            ProviderHttpClients.Parte(campo, archivo = "imagen-${i + 1}.$extension", mimeType = foto.mimeType, contenido = foto.bytes)
+        }
         val crudo = try {
             clientes.postMultipart(
                 url = "${proveedor.baseUrl}/images/edits",

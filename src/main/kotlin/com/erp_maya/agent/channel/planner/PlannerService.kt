@@ -10,6 +10,7 @@ import com.erp_maya.agent.channel.web.WebFirma
 import com.erp_maya.agent.channel.web.WebOrigins
 import com.erp_maya.agent.channel.web.WebRateLimiter
 import com.erp_maya.agent.model.domain.ImagenParaModelo
+import com.erp_maya.agent.vision.service.ImagenNoSoportadaException
 import com.erp_maya.agent.vision.service.ImagenService
 import com.erp_maya.agent.context.service.ExecutionContextResolver
 import com.erp_maya.agent.conversation.service.ConversationService
@@ -63,6 +64,7 @@ open class PlannerService(
     @param:Value("\${planner.rate.options-per-widget:120}") private val opcionesPorWidget: Int,
     @param:Value("\${planner.rate.reads-per-session:60}") private val lecturasPorSesion: Int,
     @param:Value("\${planner.rate.photos-per-session:6}") private val fotosPorSesion: Int,
+    @param:Value("\${planner.rate.marks-per-session:20}") private val marcasPorSesion: Int,
     @param:Value("\${planner.rate.renders-per-ip-day:15}") private val rendersPorIpDia: Int,
     @param:Value("\${planner.rate.renders-per-widget-day:300}") private val rendersPorWidgetDia: Int,
     /** Direccion publica del servicio: el enlace al render que va en el WhatsApp tiene que ser absoluto. */
@@ -338,6 +340,15 @@ open class PlannerService(
                     PlannerRenderView(st, o.renderMediaId?.takeIf { st == RENDER_LISTO }?.let { ruta(w.publicKey, it) })
                 })
             },
+            marks = PlannerMarcas.vigentes(s, opciones)?.let { m ->
+                val activa = opciones.firstOrNull { it.letter == s.activeLetter }
+                PlannerMarksView(
+                    image = ruta(w.publicKey, m.media),
+                    letter = m.letter,
+                    forActive = activa != null && PlannerMarcas.aplica(m, activa, opciones),
+                    items = m.items.map { PlannerMarkView(it.n, it.comment, PlannerMarcas.zona(it.points, w.lang), it.points) },
+                )
+            },
         )
     }
 
@@ -381,6 +392,42 @@ open class PlannerService(
 
     open fun fotoLeida(s: PlannerSessionRow, mediaId: String) = sesiones.marcarFotoLeida(s.id, mediaId)
 
+    /**
+     * Las marcas que dibujo con el lapiz sobre su render o la foto de su
+     * espacio, con lo que cambiaria en cada una. Reemplazan las anteriores; sin
+     * marcas, se quitan. La imagen marcada queda dibujada para el render, que la
+     * recibe junto a la limpia para ubicar cada cambio.
+     */
+    open fun guardarMarcas(llave: String, origin: String?, ip: String, sid: String, body: PlannerMarksIn): PlannerStateView {
+        val w = widget(llave, origin)
+        val s = sesion(w, sid)
+        if (limiteRenders(w) <= 0) throw WebException(409, "RENDERS_OFF", "Este planificador no hace renders.")
+        limitar("mk:${s.id}", marcasPorSesion, "Vas muy rápido.")
+        limitar("mk:ip:$ip", marcasPorSesion * 3, "Vas muy rápido.")
+        val entrada = body.marks.orEmpty()
+        if (entrada.isEmpty()) {
+            if (s.marks != null) sesiones.guardarMarcas(s.id, null, vence(w))
+            return estado(w, sesion(w, sid))
+        }
+        val items = PlannerMarcas.normalizar(entrada)
+        // Llega la direccion de la imagen que tiene en pantalla (o su id): solo su render o su foto.
+        val mediaId = body.image?.trim()?.substringBefore('?')?.substringAfterLast('/').orEmpty()
+        val letra = if (mediaId.isNotEmpty() && mediaId == s.photoMediaId) null
+        else sesiones.opciones(s.id).firstOrNull { it.renderMediaId == mediaId && it.renderStatus == RENDER_LISTO }?.letter
+            ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
+        val archivo = media.leer(mediaId)?.takeIf { it.widgetKey == w.publicKey && it.sessionRef == s.id }
+            ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
+        val marcada = try {
+            imagenes.desdeImagen(imagenes.lienzo(archivo.bytes).also { PlannerMarcas.dibujar(it, items) })
+        } catch (e: ImagenNoSoportadaException) {
+            log.warn("planificador {}: no se pudo marcar la imagen {}: {}", w.publicKey, mediaId, e.message)
+            throw WebException(415, "BAD_IMAGE", "No pude marcar esa imagen. Intenta de nuevo.")
+        }
+        val id = media.guardar(llave, s.id, WebChatService.KIND_IMAGEN, marcada.mimeType, "marcas.jpg", marcada.bytes)
+        sesiones.guardarMarcas(s.id, PlannerMarks(mediaId, letra, id, items), vence(w))
+        return estado(w, sesion(w, sid))
+    }
+
     /** «Ver render» de una opcion. Ademas del tope del diseño, un tope tecnico por dia (IP y planificador). */
     open fun pedirRender(llave: String, origin: String?, ip: String, sid: String, letra: String): PlannerStateView {
         val w = widget(llave, origin)
@@ -407,7 +454,8 @@ open class PlannerService(
         val modelo = contexto.imageModel
         if (!imagenes.generarRenders || modelo == null) throw WebException(409, "RENDERS_OFF", "Este planificador no hace renders.")
         val maximo = imagenes.rendersMax.coerceAtLeast(1)
-        val o = sesiones.opciones(s.id).firstOrNull { it.letter == l } ?: throw WebException(404, "OPTION", "La opción $l no existe")
+        val opciones = sesiones.opciones(s.id)
+        val o = opciones.firstOrNull { it.letter == l } ?: throw WebException(404, "OPTION", "La opción $l no existe")
         if (o.renderStatus == RENDER_EN_CAMINO) return null
         if (sesiones.rendersUsados(s.id) < maximo) {
             ip?.let { del("ip:$it", rendersPorIpDia) }
@@ -426,6 +474,11 @@ open class PlannerService(
             val conversacion = conversaciones.abrirConversacion(contexto, s.id)
             // Una foto vencida en web_media no sirve de base: el render sale sin ella.
             val foto = s.photoMediaId?.takeIf { id -> media.leerDatos(id)?.widgetKey == w.publicKey }
+            // Sus marcas, si este render las aplica: parte de la imagen que marco y lleva la marcada de referencia.
+            val marcas = PlannerMarcas.vigentes(s, opciones)?.takeIf { m ->
+                PlannerMarcas.aplica(m, o, opciones) && media.leerDatos(m.media) != null && media.leerDatos(m.composite) != null
+            }
+            val base = marcas?.media ?: foto
             val tipo = tipoProyecto(w, o.projectType)
             val plantilla = conErp { catalogo.producto(w.tenantId, tipo.productId) }.template
             val trabajo = renders.encolar(
@@ -434,12 +487,18 @@ open class PlannerService(
                 accountRef = cuenta(w.publicKey),
                 recipient = DESTINO_RENDER,
                 modelId = modelo.id,
-                baseMediaId = foto ?: SIN_FOTO,
-                prompt = PlannerRender.instrucciones(tipo, o, plantilla, s.notes, foto != null),
+                baseMediaId = base ?: SIN_FOTO,
+                prompt = PlannerRender.instrucciones(
+                    tipo, o, plantilla, s.notes, base != null,
+                    sobreRender = marcas?.letter != null,
+                    marcas = marcas?.items.orEmpty(),
+                ),
                 renderNumber = numero,
                 renderMax = maximo,
+                marksMediaId = marcas?.composite,
             )
             sesiones.asignarTrabajo(s.id, l, trabajo)
+            if (marcas != null) sesiones.marcasEnRender(s.id, trabajo)
             log.info("planificador {}: render de la opción {} encolado ({} de {}, trabajo {})", w.publicKey, l, numero, maximo, trabajo)
             return numero
         } catch (e: Exception) {
@@ -469,7 +528,10 @@ open class PlannerService(
         val base = publicUrl.trim().trimEnd('/').takeIf { it.isNotEmpty() }
         // Enlace corto a la página del render (con vista previa en WhatsApp), no a la imagen: WhatsApp muestra la dirección completa.
         val enlaceRender = render?.renderMediaId?.let { id -> base?.let { b -> media.codigoCompartido(id)?.let { "$b$RUTA_COMPARTIDO$it" } } }
-        val texto = PlannerContacto.mensaje(w, s, opciones, elegida, enlaceRender, render?.letter?.takeIf { enlaceRender != null }, WebCarts.moneda(w.locale), proyecto)
+        val marcas = PlannerMarcas.vigentes(s, opciones)?.let { PlannerMarcas.lista(it.items, w.lang) }
+        val texto = PlannerContacto.mensaje(
+            w, s, opciones, elegida, enlaceRender, render?.letter?.takeIf { enlaceRender != null }, WebCarts.moneda(w.locale), proyecto, marcas,
+        )
         return PlannerContactView(PlannerContacto.enlace(numero, texto))
     }
 
@@ -637,6 +699,7 @@ open class PlannerService(
         /** Prefijo del enlace corto del render: `{direccion publica}/v1/planner/d/{codigo}`. */
         const val RUTA_COMPARTIDO = "/v1/planner/d/"
         const val SIN_SESION = "Tu diseño ya no está disponible. Empieza uno nuevo."
+        const val IMAGEN_NO_DISPONIBLE = "Esa imagen ya no está disponible."
         val LLAVE = Regex("^pk_[A-Za-z0-9]{20,40}$")
         /** Tope de NUMERIC(14,2), muy por encima de cualquier proyecto real. */
         val PRESUPUESTO_MAXIMO = BigDecimal("999999999999.99")

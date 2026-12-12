@@ -128,8 +128,9 @@ open class RenderJobConsumer(
     }
 
     /**
-     * Render del planificador: sobre la foto del espacio si la hay; si no, se
-     * genera desde cero. Queda en web_media y en su opcion (el widget la ve al
+     * Render del planificador: sobre la foto del espacio si la hay (o sobre el
+     * render que marco, con la imagen marcada de referencia); si no, se genera
+     * desde cero. Queda en web_media y en su opcion (el widget la ve al
      * consultar el estado). Fallido, no cuenta contra el tope del diseño.
      */
     private fun atenderPlanificador(job: RenderJob, destino: Pair<String, String>) {
@@ -141,7 +142,11 @@ open class RenderJobConsumer(
                 router.generateImage(ref, job.prompt, timeoutMs)
             } else {
                 val base = web.leer(job.baseMediaId)?.bytes ?: throw MediaNoDisponibleException(job.baseMediaId, "vencida en el planificador")
-                router.editImage(ref, job.prompt, imagenes.preparar(base), timeoutMs)
+                // Con marcas: la imagen limpia (la que se edita) y la misma con las marcas del visitante.
+                val marcada = job.marksMediaId?.let { id ->
+                    web.leer(id)?.bytes ?: throw MediaNoDisponibleException(id, "marcas vencidas en el planificador")
+                }
+                router.editImages(ref, job.prompt, listOfNotNull(imagenes.preparar(base), marcada?.let(imagenes::preparar)), timeoutMs)
             }
             val id = web.guardar(destino.first, destino.second, WebChatService.KIND_IMAGEN, render.mimeType, "render-${job.id}.png", render.bytes)
             planificador.renderListo(job.id, id)

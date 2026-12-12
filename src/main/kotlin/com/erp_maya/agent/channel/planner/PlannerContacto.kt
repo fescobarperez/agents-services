@@ -26,6 +26,8 @@ object PlannerContacto {
         val opcion: String,
         val detalles: String,
         val notas: String,
+        /** Lo que marcó sobre la imagen con el lápiz. */
+        val marcas: String,
         val otras: String,
         val render: String,
         val porConfirmar: String,
@@ -37,7 +39,7 @@ object PlannerContacto {
         saludo = "Hola, armé este proyecto en el planificador de su página y quiero hablar con un asesor.",
         saludoInteres = "Hola, me interesa este proyecto del planificador de su página y quiero hablar con un asesor.",
         presupuesto = "Presupuesto", proyecto = "Proyecto", opcion = "Opción elegida", detalles = "Detalles",
-        notas = "Notas", otras = "Otras opciones que vi", render = "Render", porConfirmar = "precio por confirmar",
+        notas = "Notas", marcas = "Marcas en la imagen", otras = "Otras opciones que vi", render = "Render", porConfirmar = "precio por confirmar",
         aviso = "Los precios son estimados del planificador.", referencia = "Ref.",
     )
 
@@ -45,7 +47,7 @@ object PlannerContacto {
         saludo = "Hi, I put together this project in the planner on your website and I'd like to talk to an advisor.",
         saludoInteres = "Hi, I'm interested in this project from the planner on your website and I'd like to talk to an advisor.",
         presupuesto = "Budget", proyecto = "Project", opcion = "Chosen option", detalles = "Details",
-        notas = "Notes", otras = "Other options I looked at", render = "Render", porConfirmar = "price to be confirmed",
+        notas = "Notes", marcas = "Marks on the image", otras = "Other options I looked at", render = "Render", porConfirmar = "price to be confirmed",
         aviso = "Prices are estimates from the planner.", referencia = "Ref.",
     )
 
@@ -67,6 +69,8 @@ object PlannerContacto {
         renderLetra: String?,
         currency: String,
         proyecto: String? = null,
+        /** Las marcas vigentes, ya en texto («1) abajo al centro: …»). */
+        marcas: String? = null,
     ): String {
         val t = textos(w.lang)
         val m = { v: BigDecimal -> PlannerPrompt.dinero(v, currency) }
@@ -79,6 +83,7 @@ object PlannerContacto {
             o.details.takeIf { it.isNotEmpty() }?.let { d -> lineas += "${t.detalles}: ${d.joinToString("; ") { "${it.label}: ${it.value}" }}" }
         }
         s.notes.takeIf { it.isNotEmpty() }?.let { n -> lineas += "${t.notas}: ${n.entries.joinToString("; ") { "${it.key}: ${it.value}" }}" }
+        marcas?.takeIf { it.isNotBlank() }?.let { lineas += "${t.marcas}: $it" }
         opciones.filter { it.letter != elegida?.letter }.takeIf { it.isNotEmpty() }?.let { otras ->
             lineas += "${t.otras}: ${otras.joinToString("; ") { "${it.letter} · ${it.total?.let(m) ?: t.porConfirmar}" }}"
         }

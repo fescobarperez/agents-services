@@ -20,6 +20,26 @@ class PlannerRenderTest {
     }
 
     @Test
+    fun `con marcas sobre su render edita ese render y ubica cada cambio con la imagen marcada`() {
+        val marcas = listOf(
+            PlannerMark(1, "la cubierta en madera", listOf(listOf(0.5, 0.1), listOf(0.6, 0.2))),
+            PlannerMark(2, "quitar la maceta", listOf(listOf(0.9, 0.9))),
+        )
+        val t = PlannerRender.instrucciones(tipo, opcion(mapOf("techo" to "dos_aguas")), pergola(), emptyMap(), conFoto = true,
+            sobreRender = true, marcas = marcas)
+        assertTrue(t.startsWith("Edita esta imagen del proyecto del cliente para aplicar los cambios que marcó"), t)
+        assertTrue(t.contains("Recibes dos imágenes"), t)
+        assertTrue(t.contains("1) arriba al centro: la cubierta en madera; 2) abajo a la derecha: quitar la maceta."), t)
+        assertTrue(t.contains("sin las marcas, los números ni los trazos"), t)
+        assertTrue(t.contains("Fuera de lo marcado, no cambies la casa"), t)
+        assertFalse(t.contains("coloca el proyecto en esa zona"), "las marcas ya van con su imagen")
+        // Sobre la foto de su espacio, con marcas: la foto sigue siendo la base.
+        val foto = PlannerRender.instrucciones(tipo, opcion(emptyMap()), pergola(), emptyMap(), conFoto = true, marcas = marcas)
+        assertTrue(foto.startsWith("Edita esta foto real del espacio del cliente"), foto)
+        assertTrue(foto.contains("Recibes dos imágenes"), foto)
+    }
+
+    @Test
     fun `con foto edita la foto real y no toca lo que ya existe`() {
         val t = PlannerRender.instrucciones(tipo, opcion(mapOf("techo" to "dos_aguas", "cubierta" to "teja")), pergola(),
             mapOf("uso" to "Patio trasero"), conFoto = true)

@@ -31,6 +31,23 @@ data class PlannerPhotoIn(
 )
 
 /**
+ * Las marcas que dibujo sobre una imagen: `image` es la que tiene en pantalla
+ * (la direccion del render o de la foto, o su id). Sin marcas, se quitan.
+ */
+@Serdeable
+data class PlannerMarksIn(
+    @Nullable val image: String? = null,
+    @Nullable val marks: List<PlannerMarkIn>? = null,
+)
+
+/** Un trazo (puntos x,y de 0 a 1 sobre la imagen) y lo que cambiaria ahi. */
+@Serdeable
+data class PlannerMarkIn(
+    @Nullable val points: List<List<Double>>? = null,
+    @Nullable val comment: String? = null,
+)
+
+/**
  * Una opcion nueva. Con `from` se parte de esa opcion y solo se manda lo que
  * cambia; sin `from` es una opcion desde cero (la primera, o un tipo distinto).
  */
@@ -203,7 +220,22 @@ data class PlannerStateView(
     /** «Contactar a un asesor»: null si el planificador no tiene WhatsApp o aun no hay opciones. */
     val contact: PlannerContactView? = null,
     val options: List<PlannerOptionView>,
+    /** Las marcas que dibujo sobre el render o la foto, mientras sigan vigentes. */
+    val marks: PlannerMarksView? = null,
 )
+
+/**
+ * Marcas vigentes: sobre que imagen (la misma direccion que su render o su
+ * foto), de que propuesta (null = la foto) y si el render de la propuesta
+ * activa las aplica.
+ */
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
+data class PlannerMarksView(val image: String, val letter: String?, val forActive: Boolean, val items: List<PlannerMarkView>)
+
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
+data class PlannerMarkView(val n: Int, val comment: String, val zone: String, val points: List<List<Double>>)
 
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)

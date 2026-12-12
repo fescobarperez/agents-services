@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -41,6 +43,8 @@ import kotlin.random.Random
 @MicronautTest(transactional = false)
 // El enlace al render que va en el WhatsApp es absoluto: necesita la direccion publica.
 @Property(name = "web.public-url", value = "https://agentes.prueba")
+// El widget llama desde otro Origin y el servidor de pruebas es localhost (ver PlannerFlowTest).
+@Property(name = "micronaut.server.cors.localhost-pass-through", value = "true")
 class PlannerChatFlowTest {
 
     @Inject lateinit var admin: TenantAdminService
@@ -582,6 +586,113 @@ class PlannerChatFlowTest {
         val foto = media.guardar(llave, s.session, "image", "image/png", "patio.png", byteArrayOf(1, 2, 3))
         assertEquals(404, planner.paginaCompartida(media.codigoCompartido(foto)!!).first)
         assertEquals(null, planner.miniaturaCompartida(media.codigoCompartido(foto)!!))
+    }
+
+    /** Un render de verdad (PNG) para poder dibujar las marcas encima. */
+    private fun renderPng(): ByteArray {
+        val img = java.awt.image.BufferedImage(160, 100, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().apply { color = java.awt.Color(150, 104, 66); fillRect(0, 0, 160, 100); dispose() }
+        val out = java.io.ByteArrayOutputStream()
+        javax.imageio.ImageIO.write(img, "png", out)
+        return out.toByteArray()
+    }
+
+    private val mensajeAsesor = { sid: String ->
+        java.net.URLDecoder.decode(planner.leer(llave, ORIGEN, sid).contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8)
+    }
+
+    @Test
+    fun `marca el render, sale la propuesta nueva y su render parte del marcado con la imagen marcada`() {
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
+        habilitarRenders(4)
+        modelo.imagenRender = renderPng()
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        val renderA = planner.leer(llave, ORIGEN, s.session).options.single().render!!.url!!
+
+        val marcado = planner.guardarMarcas(llave, ORIGEN, ip, s.session, PlannerMarksIn(renderA, listOf(
+            PlannerMarkIn(listOf(listOf(0.4, 0.1), listOf(0.6, 0.15)), "la cubierta en madera"),
+            PlannerMarkIn(listOf(listOf(0.9, 0.9)), "quitar la maceta"),
+        )))
+        val m = marcado.marks!!
+        assertEquals(renderA, m.image)
+        assertEquals("A", m.letter)
+        assertTrue(m.forActive)
+        assertEquals(listOf("arriba al centro", "abajo a la derecha"), m.items.map { it.zone })
+        // La imagen marcada queda guardada para el render: un JPEG que se abre.
+        val guardadas = sesiones.sesion(s.session, canal)!!.marks!!
+        val compuesta = media.leer(guardadas.composite)!!
+        assertEquals("image/jpeg", compuesta.mimeType)
+        assertNotNull(javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(compuesta.bytes)))
+        assertTrue(mensajeAsesor(s.session).contains(
+            "Marcas en la imagen: 1) arriba al centro: la cubierta en madera; 2) abajo a la derecha: quitar la maceta"), mensajeAsesor(s.session))
+
+        // Tino arma la propuesta nueva desde la marcada: su render aplica las marcas.
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(from = "A", requests = listOf("cubierta en madera")))
+        assertTrue(planner.leer(llave, ORIGEN, s.session).marks!!.forActive, "B sale de A")
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "B")
+        renders.procesar()
+        val (editada, instrucciones) = modelo.rendersPedidos.last()
+        assertTrue(editada, "parte del render marcado, no de cero")
+        assertEquals(2, modelo.imagenesPorRender.last(), "la imagen limpia y la marcada")
+        assertTrue(instrucciones.startsWith("Edita esta imagen del proyecto del cliente"), instrucciones)
+        assertTrue(instrucciones.contains("1) arriba al centro: la cubierta en madera; 2) abajo a la derecha: quitar la maceta"), instrucciones)
+        assertEquals(guardadas.media, consultarTexto("SELECT base_media_id FROM render_jobs ORDER BY id DESC LIMIT 1"))
+        assertEquals(guardadas.composite, consultarTexto("SELECT marks_media_id FROM render_jobs ORDER BY id DESC LIMIT 1"))
+
+        // Salio: las marcas ya estan en la imagen nueva y no se vuelven a aplicar.
+        val despues = planner.leer(llave, ORIGEN, s.session)
+        assertEquals("ready", despues.options.first { it.letter == "B" }.render!!.status)
+        assertNull(despues.marks)
+        assertNull(sesiones.sesion(s.session, canal)!!.marks)
+        assertFalse(mensajeAsesor(s.session).contains("Marcas"))
+    }
+
+    @Test
+    fun `las marcas de la foto valen para cada render sobre ella, se validan y se pueden quitar`() {
+        habilitarRenders(3)
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        planner.subirFoto(llave, ORIGEN, ip, s.session, PlannerPhotoIn(fotoPng(), "patio.png"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
+        val foto = planner.leer(llave, ORIGEN, s.session).photo!!.url
+        val aqui = { texto: String -> listOf(PlannerMarkIn(listOf(listOf(0.1, 0.8), listOf(0.3, 0.9)), texto)) }
+
+        assertEquals("MARK_COMMENT", assertThrows(WebException::class.java) {
+            planner.guardarMarcas(llave, ORIGEN, ip, s.session, PlannerMarksIn(foto, aqui("  ")))
+        }.code)
+        assertEquals(404, assertThrows(WebException::class.java) {
+            planner.guardarMarcas(llave, ORIGEN, ip, s.session, PlannerMarksIn("/$llave/media/wm_noExisteNoExisteNoExisteNoExist", aqui("aquí")))
+        }.status)
+        // La imagen de otra sesion no se marca desde esta.
+        val otra = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        assertEquals(404, assertThrows(WebException::class.java) {
+            planner.guardarMarcas(llave, ORIGEN, ip, otra.session, PlannerMarksIn(foto, aqui("aquí")))
+        }.status)
+
+        val m = planner.guardarMarcas(llave, ORIGEN, ip, s.session, PlannerMarksIn(foto, aqui("aquí va la pérgola"))).marks!!
+        assertNull(m.letter)
+        assertEquals(foto, m.image)
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        val (editada, instrucciones) = modelo.rendersPedidos.last()
+        assertTrue(editada)
+        assertTrue(instrucciones.startsWith("Edita esta foto real del espacio del cliente"), instrucciones)
+        assertTrue(instrucciones.contains("1) abajo a la izquierda: aquí va la pérgola"), instrucciones)
+        assertEquals(2, modelo.imagenesPorRender.last())
+        assertNotNull(planner.leer(llave, ORIGEN, s.session).marks, "dicen donde va el proyecto: siguen para otro render")
+
+        // Por HTTP, como el widget (text/plain, sin preflight): sin marcas, se quitan.
+        val http = HttpClient.create(servidor.url).toBlocking()
+        val r = http.exchange(
+            HttpRequest.POST("/v1/planner/$llave/sessions/${s.session}/marks", "{\"image\":\"$foto\",\"marks\":[]}")
+                .contentType(io.micronaut.http.MediaType.TEXT_PLAIN).header("Origin", ORIGEN),
+            String::class.java,
+        )
+        assertEquals(HttpStatus.OK, r.status)
+        assertTrue(r.body()!!.contains("\"marks\":null"), r.body())
+        assertNull(planner.leer(llave, ORIGEN, s.session).marks)
     }
 
     @Test

@@ -123,6 +123,8 @@ data class PlannerSessionRow(
     val photoMediaId: String? = null,
     /** Renders pedidos en el diseño (los fallidos se descuentan): lo que cuenta contra el tope. */
     val rendersUsed: Int = 0,
+    /** Las marcas que dibujo sobre el render o la foto (ver [PlannerMarcas.vigentes]). */
+    val marks: PlannerMarks? = null,
 )
 
 data class PlannerOptionRow(

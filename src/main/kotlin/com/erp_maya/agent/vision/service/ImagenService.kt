@@ -37,6 +37,18 @@ open class ImagenService {
      */
     open fun miniatura(bytes: ByteArray): ImagenParaModelo = preparar(bytes, LADO_MINIATURA, BYTES_MINIATURA)
 
+    /**
+     * La imagen abierta y reducida (lado mayor `ladoMaximo`), en RGB, para
+     * dibujar encima: las marcas del visitante sobre su render o su foto.
+     */
+    open fun lienzo(bytes: ByteArray, ladoMaximo: Int = LADO_MAXIMO): BufferedImage {
+        if (bytes.size > MAX_BYTES) throw ImagenNoSoportadaException("La foto pesa mas de ${MAX_BYTES / 1_048_576} MB")
+        if (formato(bytes) == null) throw ImagenNoSoportadaException("Formato de imagen no soportado")
+        val original = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull()
+            ?: throw ImagenNoSoportadaException("No se pudo abrir la imagen")
+        return escalar(original, minOf(1.0, ladoMaximo.toDouble() / maxOf(original.width, original.height)))
+    }
+
     /** Una imagen ya dibujada (la pagina de un PDF) como JPEG para el modelo. */
     open fun desdeImagen(imagen: BufferedImage): ImagenParaModelo = ImagenParaModelo(jpeg(imagen), "image/jpeg")
 
@@ -59,7 +71,10 @@ open class ImagenService {
         // Ya chica y liviana: se manda como llego.
         if (lado <= ladoMaximo && bytes.size <= sinRecomprimir) return ImagenParaModelo(bytes, mimeOriginal)
 
-        val escala = minOf(1.0, ladoMaximo.toDouble() / lado)
+        return ImagenParaModelo(jpeg(escalar(original, minOf(1.0, ladoMaximo.toDouble() / lado))), "image/jpeg")
+    }
+
+    private fun escalar(original: BufferedImage, escala: Double): BufferedImage {
         val ancho = maxOf(1, (original.width * escala).toInt())
         val alto = maxOf(1, (original.height * escala).toInt())
         // A RGB con fondo blanco: un PNG con transparencia a JPEG quedaria negro.
@@ -74,7 +89,7 @@ open class ImagenService {
         } finally {
             g.dispose()
         }
-        return ImagenParaModelo(jpeg(destino), "image/jpeg")
+        return destino
     }
 
     private fun jpeg(imagen: BufferedImage): ByteArray {

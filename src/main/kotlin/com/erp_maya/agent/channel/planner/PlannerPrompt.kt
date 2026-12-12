@@ -58,6 +58,12 @@ object PlannerPrompt {
             appendLine("- Renders de este diseño: ${s.rendersUsed} de $rendersMax" + (if (con.isEmpty()) "" else "; ya tienen render: ${con.joinToString(", ")}") +
                 (if (enCamino.isEmpty()) "" else "; en camino: ${enCamino.joinToString(", ")}") +
                 (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella; lo que se ve en ella esta en la conversacion como [Foto del cliente])." else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
+            PlannerMarcas.vigentes(s, opciones)?.let { m ->
+                val sobre = m.letter?.let { "el render de la propuesta $it" } ?: "la foto de su espacio"
+                val alcance = if (m.letter != null) "el siguiente render de esa propuesta, o de una que salga de ella, las aplica"
+                else "los renders sobre su foto las toman en cuenta"
+                appendLine("- Marcas que dibujo con el lapiz sobre $sobre ($alcance): ${PlannerMarcas.lista(m.items)}.")
+            }
         }
         plantilla?.let { appendLine(definicion(it)) }
         appendLine()
@@ -112,6 +118,12 @@ object PlannerPrompt {
                 else -> "; el boton para escribirle aparece cuando elija un producto, no le digas que ya lo tiene."
             })
         appendLine("12. Trata al visitante de «tú», como la pantalla del planificador, salvo que las indicaciones de estilo de la empresa pidan otra cosa.")
+        if (rendersMax > 0) {
+            appendLine("13. Puede marcar con un lapiz sobre el render o la foto y escribir que cambiaria en cada marca (te lo cuenta como «Marqué…» y esta en Marcas). " +
+                "Cada marca de un render es un cambio en esa zona: crea la propuesta nueva desde la que marco con planificador.opcion (cambios = lo de cada marca, " +
+                "u opciones si la plantilla lo tiene) y dile en una frase que el siguiente render aplica sus marcas; no pidas el render si no lo pide. " +
+                "Si en la foto de su espacio solo marca donde va el proyecto, no hace falta propuesta nueva.")
+        }
     }.trimEnd()
 
     /** «B · Dos aguas, teja + luces — Q 24,800 · se pasa por Q 4,800 · sugerencia …». */

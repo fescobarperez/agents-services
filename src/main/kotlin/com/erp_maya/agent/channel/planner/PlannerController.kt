@@ -82,6 +82,19 @@ open class PlannerController(
         service.subirFoto(key, origin, WebHttp.ip(request, confiarProxy), sid, leer(body, PlannerPhotoIn::class.java))
     }
 
+    /** Las marcas que dibujo sobre su render o su foto (text/plain: sin preflight). Sin marcas, se quitan. */
+    @Post("/{key}/sessions/{sid}/marks", consumes = [MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON], produces = [MediaType.APPLICATION_JSON])
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    open fun marks(
+        request: HttpRequest<Any>,
+        @PathVariable key: String,
+        @PathVariable sid: String,
+        @Header("Origin") origin: String?,
+        @Body body: String?,
+    ): MutableHttpResponse<Any> = responder(origin) {
+        service.guardarMarcas(key, origin, WebHttp.ip(request, confiarProxy), sid, leer(body, PlannerMarksIn::class.java))
+    }
+
     /** «Ver render» de una opcion: queda en la cola; el widget consulta el estado hasta que este listo. */
     @Post("/{key}/sessions/{sid}/options/{letter}/render", produces = [MediaType.APPLICATION_JSON])
     @ExecuteOn(TaskExecutors.BLOCKING)
@@ -155,6 +168,11 @@ open class PlannerController(
     @Options("/{key}/sessions/{sid}/photo")
     @Suppress("UNUSED_PARAMETER")
     open fun photoPreflight(@PathVariable key: String, @PathVariable sid: String, @Header("Origin") origin: String?): MutableHttpResponse<Any> =
+        WebHttp.preflight(origin)
+
+    @Options("/{key}/sessions/{sid}/marks")
+    @Suppress("UNUSED_PARAMETER")
+    open fun marksPreflight(@PathVariable key: String, @PathVariable sid: String, @Header("Origin") origin: String?): MutableHttpResponse<Any> =
         WebHttp.preflight(origin)
 
     @Options("/{key}/sessions/{sid}/messages")
