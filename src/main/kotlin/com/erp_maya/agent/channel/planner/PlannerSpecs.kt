@@ -174,10 +174,19 @@ object PlannerSpecs {
 
     /** «Pérgola · Dos aguas, Pino tratado»: el tipo y las dos primeras elecciones. El agente puede ponerle otro. */
     fun titulo(tipo: ProjectType, detalles: List<PlannerDetail>, pedido: String?): String {
-        pedido?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(120) }
+        pedido?.trim()?.takeIf { it.isNotEmpty() }?.let { return recortar(it, 120) }
         val elecciones = elecciones(detalles).take(2)
         val t = if (elecciones.isEmpty()) tipo.label else "${tipo.label} · ${elecciones.joinToString(", ")}"
-        return t.take(120)
+        return recortar(t, 120)
+    }
+
+    /** Hasta `max` letras, cortado en una palabra entera y con «…» si no cabía: nada de «se conservan y se r». */
+    fun recortar(texto: String, max: Int): String {
+        val t = texto.trim()
+        if (t.length <= max) return t
+        val corte = t.take(max - 1)
+        val espacio = corte.lastIndexOf(' ')
+        return (if (espacio >= max / 2) corte.take(espacio) else corte).trimEnd(' ', ',', ';', ':', '·', '-', '—') + "…"
     }
 
     /** «Techo de policarbonato · 4 × 3 m»: lo que no cupo en el titulo y las medidas. */

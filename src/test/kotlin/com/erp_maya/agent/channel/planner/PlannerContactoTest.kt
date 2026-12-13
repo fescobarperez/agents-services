@@ -40,10 +40,35 @@ class PlannerContactoTest {
     }
 
     @Test
-    fun `el mensaje lleva el presupuesto, la opcion elegida, las otras, las notas y el render`() {
+    fun `con render va lo esencial y el enlace a la pagina donde el asesor ve el detalle`() {
         val a = opcion("A", "16400.00", render = 3)
         val b = opcion("B", "24800.00", render = 9)
-        val t = PlannerContacto.mensaje(widget(), sesion, listOf(a, b), b, "https://agentes/v1/planner/pk_x/media/wm_9", "B", "GTQ")
+        val t = PlannerContacto.mensaje(widget(), sesion, listOf(a, b), b, "https://s.gt/v1/planner/d/Abc123XyZ9", "B", "GTQ", marcas = "1) x")
+        assertEquals(
+            """
+            Hola, armé este proyecto en el planificador de su página y quiero hablar con un asesor.
+
+            Proyecto: Pérgola
+            Opción elegida: B — Q 24,800 (se pasa por Q 4,800)
+            Presupuesto: Q 20,000
+            Detalle y render: https://s.gt/v1/planner/d/Abc123XyZ9
+
+            Ref. ABCDEFGH
+            """.trimIndent(),
+            t,
+        )
+        assertFalse(t.contains(sesion.id), "la sesion completa es una llave: no va en el mensaje")
+        // El render de otra opción: se dice de cuál es.
+        val otra = PlannerContacto.mensaje(widget(), sesion, listOf(a, b), b, "https://s.gt/v1/planner/d/Abc123XyZ9", "A", "GTQ")
+        assertTrue(otra.contains("Detalle y render (A): https://s.gt/v1/planner/d/Abc123XyZ9"), otra)
+        assertTrue(PlannerContacto.mensaje(widget("en"), sesion, listOf(b), b, "u", "B", "GTQ").contains("Details and render: u"))
+    }
+
+    @Test
+    fun `sin render el detalle va en el mensaje`() {
+        val a = opcion("A", "16400.00")
+        val b = opcion("B", "24800.00")
+        val t = PlannerContacto.mensaje(widget(), sesion, listOf(a, b), b, null, null, "GTQ")
         assertTrue(t.startsWith("Hola, armé este proyecto en el planificador"), t)
         assertTrue(t.contains("Presupuesto: Q 20,000"), t)
         assertTrue(t.contains("Proyecto: Pérgola"), t)
@@ -51,9 +76,9 @@ class PlannerContactoTest {
         assertTrue(t.contains("Detalles: Medidas: 4 × 3 × 2.4 m; Cubierta: Teja"), t)
         assertTrue(t.contains("Notas: uso: Patio trasero"), t)
         assertTrue(t.contains("Otras opciones que vi: A · Q 16,400"), t)
-        assertTrue(t.contains("Render (B): https://agentes/v1/planner/pk_x/media/wm_9"), t)
         assertTrue(t.contains("Los precios son estimados del planificador."), t)
         assertTrue(t.contains("Ref. ABCDEFGH"), t)
+        assertFalse(t.contains("Detalle y render"), t)
         assertFalse(t.contains(sesion.id), "la sesion completa es una llave: no va en el mensaje")
     }
 

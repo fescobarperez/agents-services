@@ -511,8 +511,9 @@ open class PlannerService(
     }
 
     /**
-     * El enlace de WhatsApp con el diseño ya escrito: la opcion en pantalla, las
-     * demas, sus notas y su ultimo render. Va en cada estado para que el widget
+     * El enlace de WhatsApp con el diseño ya escrito: lo esencial de la opcion en
+     * pantalla y el enlace corto a su render (o al ultimo), donde el asesor ve
+     * todo el detalle; sin render, el detalle va en el mensaje. Va en cada estado para que el widget
      * lo use como un enlace normal (un window.open tras una llamada lo bloquean
      * los navegadores). Null sin WhatsApp configurado o mientras no haya elegido
      * producto: en cuanto lo elige (aunque falten medidas y no haya propuesta)
@@ -524,7 +525,8 @@ open class PlannerService(
         val elegida = opciones.firstOrNull { it.letter == s.activeLetter } ?: opciones.lastOrNull()
         // El nombre del tipo o producto (el catálogo del planificador se guarda unos minutos: no es una llamada por estado).
         val proyecto = (elegida?.projectType ?: s.projectType)?.let { c -> runCatching { tipoProyecto(w, c).label }.getOrNull() }
-        val render = PlannerContacto.ultimoRender(opciones)
+        // El render de la opción que tiene en pantalla; si no tiene, el último.
+        val render = elegida?.takeIf { it.renderStatus == RENDER_LISTO && it.renderMediaId != null } ?: PlannerContacto.ultimoRender(opciones)
         val base = publicUrl.trim().trimEnd('/').takeIf { it.isNotEmpty() }
         // Enlace corto a la página del render (con vista previa en WhatsApp), no a la imagen: WhatsApp muestra la dirección completa.
         val enlaceRender = render?.renderMediaId?.let { id -> base?.let { b -> media.codigoCompartido(id)?.let { "$b$RUTA_COMPARTIDO$it" } } }
@@ -541,22 +543,45 @@ open class PlannerService(
     class PlannerCompartidoVista(val datos: PlannerCompartido.Datos, val llave: String, val mediaId: String)
 
     /**
-     * El render de un enlace corto, con su opción. Null si venció, si el
-     * planificador ya no está activo o si no es un render (la foto que subió el
-     * cliente no se comparte por aquí).
+     * El render de un enlace corto, con todo el detalle para el asesor: su
+     * opción, el semáforo, el presupuesto, las notas, las marcas y las demás
+     * opciones. Null si venció, si el planificador ya no está activo o si no es
+     * un render (la foto que subió el cliente no se comparte por aquí).
      */
     open fun compartido(codigo: String): PlannerCompartidoVista? {
         val a = media.porCodigo(codigo) ?: return null
         val w = widgets.porLlave(a.widgetKey)?.takeIf { it.active } ?: return null
-        val o = sesiones.opciones(a.sessionRef).firstOrNull { it.renderMediaId == a.id } ?: return null
+        val opciones = sesiones.opciones(a.sessionRef)
+        val o = opciones.firstOrNull { it.renderMediaId == a.id } ?: return null
+        // Sin la sesión (venció antes que el render) va la opción sola.
+        val s = sesiones.sesion(a.sessionRef, w.channelId)
+        val moneda = WebCarts.moneda(w.locale)
+        val m = { v: java.math.BigDecimal -> PlannerPrompt.dinero(v, moneda) }
         val proyecto = runCatching { tipoProyecto(w, o.projectType).label }.getOrNull()
+        // «Cocina en Madera · isla al centro» bajo el título «Cocina en Madera»: sin repetirlo.
+        val nombre = { op: PlannerOptionRow ->
+            PlannerSpecs.recortar(proyecto?.let { p -> op.title.removePrefix("$p · ").takeIf { it.isNotBlank() } } ?: op.title, 140)
+        }
+        val semaforo = PlannerBudget.evaluar(o.total, o.pricing == PRICING_REVIEW, s?.budget, w.fitThresholdPct)
         val datos = PlannerCompartido.Datos(
             titulo = proyecto ?: o.title,
-            opcion = if (proyecto != null) "${o.letter} · ${o.title}" else PlannerCompartido.opcion(w.lang, o.letter),
-            precio = o.total?.let { PlannerPrompt.dinero(it, WebCarts.moneda(w.locale)) } ?: PlannerCompartido.porConfirmar(w.lang),
+            opcion = PlannerCompartido.opcion(w.lang, o.letter) + (if (proyecto != null) " · ${nombre(o)}" else ""),
+            precio = o.total?.let(m) ?: PlannerCompartido.porConfirmar(w.lang),
             sitio = PlannerCompartido.sitio(w.allowedOrigins),
             acento = w.accentColor,
             lang = w.lang,
+            letra = o.letter,
+            semaforo = semaforo.status,
+            exceso = semaforo.excess?.let(m),
+            presupuesto = s?.budget?.let(m),
+            detalles = o.details.map { it.label to it.value },
+            notas = s?.notes.orEmpty().map { (k, v) -> PlannerCompartido.etiqueta(k) to v },
+            marcas = s?.let { PlannerMarcas.vigentes(it, opciones) }?.items.orEmpty()
+                .map { PlannerMarcas.zona(it.points, w.lang).replaceFirstChar { c -> c.uppercase() } + ": " + it.comment },
+            otras = opciones.filter { it.letter != o.letter }.map {
+                "${it.letter} · ${nombre(it)} — ${it.total?.let(m) ?: PlannerCompartido.porConfirmar(w.lang).lowercase()}"
+            },
+            referencia = PlannerContacto.referencia(a.sessionRef),
         )
         return PlannerCompartidoVista(datos, w.publicKey, a.id)
     }

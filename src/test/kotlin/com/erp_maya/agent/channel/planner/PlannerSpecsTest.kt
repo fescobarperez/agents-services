@@ -145,6 +145,11 @@ class PlannerSpecsTest {
         assertEquals("Sin luces · 4 × 3 × 2.4 m", PlannerSpecs.resumen(d))
         assertEquals("Pérgola de la terraza", PlannerSpecs.titulo(tipo, d, "  Pérgola de la terraza "))
         assertEquals(120, PlannerSpecs.titulo(tipo, d, "x".repeat(300)).length)
+        // Un título largo del agente se corta en una palabra entera, con «…».
+        val largo = PlannerSpecs.titulo(tipo, d, "Cocina en Madera · isla más al centro de la cocina, las lámparas que hay sobre la isla se conservan y se reubican junto a ella")
+        assertEquals("Cocina en Madera · isla más al centro de la cocina, las lámparas que hay sobre la isla se conservan y se reubican…", largo)
+        assertTrue(largo.length <= 120)
+        assertEquals("ventanal grande…", PlannerSpecs.recortar("ventanal grande, del suelo", 18))
     }
 
     @Test

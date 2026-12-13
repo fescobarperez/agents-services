@@ -9,8 +9,11 @@ import java.nio.charset.StandardCharsets
  * por WhatsApp, ya escrito con lo que armo en el planificador. No se crea
  * cotizacion ni prospecto en el ERP: la conversacion sigue con el asesor.
  *
- * Lleva la opcion que tiene en pantalla con sus detalles y su semaforo, las
- * demas opciones que exploro, sus notas y el enlace a su ultimo render. Sin IO.
+ * Con render, va corto: el proyecto, la opcion con su precio y su semaforo, el
+ * presupuesto y el enlace a la pagina del render, que es la vista del asesor
+ * con todo el detalle ([PlannerCompartido]). Sin render no hay esa pagina, y el
+ * detalle (lo de la opcion, sus notas, sus marcas y las demas opciones) va en
+ * el mensaje. Sin IO.
  */
 object PlannerContacto {
 
@@ -29,7 +32,8 @@ object PlannerContacto {
         /** Lo que marcó sobre la imagen con el lápiz. */
         val marcas: String,
         val otras: String,
-        val render: String,
+        /** El enlace a la página del render, con todo el detalle. */
+        val verDetalle: String,
         val porConfirmar: String,
         val aviso: String,
         val referencia: String,
@@ -39,7 +43,7 @@ object PlannerContacto {
         saludo = "Hola, armé este proyecto en el planificador de su página y quiero hablar con un asesor.",
         saludoInteres = "Hola, me interesa este proyecto del planificador de su página y quiero hablar con un asesor.",
         presupuesto = "Presupuesto", proyecto = "Proyecto", opcion = "Opción elegida", detalles = "Detalles",
-        notas = "Notas", marcas = "Marcas en la imagen", otras = "Otras opciones que vi", render = "Render", porConfirmar = "precio por confirmar",
+        notas = "Notas", marcas = "Marcas en la imagen", otras = "Otras opciones que vi", verDetalle = "Detalle y render", porConfirmar = "precio por confirmar",
         aviso = "Los precios son estimados del planificador.", referencia = "Ref.",
     )
 
@@ -47,7 +51,7 @@ object PlannerContacto {
         saludo = "Hi, I put together this project in the planner on your website and I'd like to talk to an advisor.",
         saludoInteres = "Hi, I'm interested in this project from the planner on your website and I'd like to talk to an advisor.",
         presupuesto = "Budget", proyecto = "Project", opcion = "Chosen option", detalles = "Details",
-        notas = "Notes", marcas = "Marks on the image", otras = "Other options I looked at", render = "Render", porConfirmar = "price to be confirmed",
+        notas = "Notes", marcas = "Marks on the image", otras = "Other options I looked at", verDetalle = "Details and render", porConfirmar = "price to be confirmed",
         aviso = "Prices are estimates from the planner.", referencia = "Ref.",
     )
 
@@ -56,9 +60,10 @@ object PlannerContacto {
     /**
      * El mensaje. `elegida` es la opcion que tiene en pantalla (null si aun no
      * arma una: ya eligio el producto y quiere hablar con un asesor); `renderUrl`,
-     * el enlace absoluto a su ultimo render (null si no tiene o si el servicio no
-     * conoce su direccion publica); `proyecto`, el nombre del tipo o producto
-     * (sin el, solo se nombra un tipo fijo de la consola).
+     * el enlace a la pagina de su render (null si no tiene o si el servicio no
+     * conoce su direccion publica: entonces el detalle va en el mensaje);
+     * `renderLetra`, la opcion de ese render; `proyecto`, el nombre del tipo o
+     * producto (sin el, solo se nombra un tipo fijo de la consola).
      */
     fun mensaje(
         w: PlannerWidget,
@@ -75,9 +80,19 @@ object PlannerContacto {
         val t = textos(w.lang)
         val m = { v: BigDecimal -> PlannerPrompt.dinero(v, currency) }
         val lineas = mutableListOf(if (elegida == null) t.saludoInteres else t.saludo, "")
+        val nombre = proyecto ?: w.projectTypes.firstOrNull { it.code == (elegida?.projectType ?: s.projectType) }?.label
+        if (renderUrl != null) {
+            // Lo esencial; el detalle lo ve el asesor en la página del render.
+            (nombre ?: elegida?.title?.let { PlannerSpecs.recortar(it, 80) })?.let { lineas += "${t.proyecto}: $it" }
+            elegida?.let { o -> lineas += "${t.opcion}: ${o.letter} — ${o.total?.let(m) ?: t.porConfirmar}${estado(o, s.budget, w, currency)}" }
+            s.budget?.let { lineas += "${t.presupuesto}: ${m(it)}" }
+            lineas += "${t.verDetalle}${renderLetra?.takeIf { it != elegida?.letter }?.let { l -> " ($l)" }.orEmpty()}: $renderUrl"
+            lineas += ""
+            lineas += "${t.referencia} ${referencia(s.id)}"
+            return lineas.joinToString("\n")
+        }
         s.budget?.let { lineas += "${t.presupuesto}: ${m(it)}" }
-        (proyecto ?: w.projectTypes.firstOrNull { it.code == (elegida?.projectType ?: s.projectType) }?.label)
-            ?.let { lineas += "${t.proyecto}: $it" }
+        nombre?.let { lineas += "${t.proyecto}: $it" }
         elegida?.let { o ->
             lineas += "${t.opcion}: ${o.letter} · ${o.title} — ${o.total?.let(m) ?: t.porConfirmar}${estado(o, s.budget, w, currency)}"
             o.details.takeIf { it.isNotEmpty() }?.let { d -> lineas += "${t.detalles}: ${d.joinToString("; ") { "${it.label}: ${it.value}" }}" }
@@ -87,7 +102,6 @@ object PlannerContacto {
         opciones.filter { it.letter != elegida?.letter }.takeIf { it.isNotEmpty() }?.let { otras ->
             lineas += "${t.otras}: ${otras.joinToString("; ") { "${it.letter} · ${it.total?.let(m) ?: t.porConfirmar}" }}"
         }
-        renderUrl?.let { lineas += "${t.render}${renderLetra?.let { l -> " ($l)" }.orEmpty()}: $it" }
         lineas += ""
         lineas += t.aviso
         lineas += "${t.referencia} ${referencia(s.id)}"

@@ -16,6 +16,7 @@ class PlannerCompartidoTest {
         sitio = "maderavivagt.com",
         acento = "#8B6549",
         lang = "es",
+        letra = "B",
     )
 
     @Test
@@ -24,7 +25,8 @@ class PlannerCompartidoTest {
             "https://s.gt/v1/planner/pk_x/media/wm_1", "https://corvex.gt")
         assertTrue(html.contains("<meta property=\"og:image\" content=\"https://s.gt/v1/planner/d/Abc123XyZ9/imagen.jpg\">"), html)
         assertTrue(html.contains("<meta property=\"og:title\" content=\"Cocina Contemporánea en Madera\">"), html)
-        assertTrue(html.contains("<meta property=\"og:description\" content=\"B · Cocina en madera con ventanal e isla al centro · Precio por confirmar. " +
+        // Breve: WhatsApp corta la descripción; el detalle está en la página.
+        assertTrue(html.contains("<meta property=\"og:description\" content=\"Opción B · Precio por confirmar. " +
             "Diseño armado en el planificador de maderavivagt.com.\">"), html)
         assertTrue(html.contains("<title>Cocina Contemporánea en Madera · maderavivagt.com</title>"), html)
         assertTrue(html.contains("href=\"https://s.gt/v1/planner/pk_x/media/wm_1\""), "el render completo, a un clic")
@@ -33,10 +35,40 @@ class PlannerCompartidoTest {
     }
 
     @Test
+    fun `es la vista del asesor con todo el detalle`() {
+        val completo = datos.copy(
+            precio = "Q 24,800", semaforo = PlannerBudget.OVER, exceso = "Q 4,800", presupuesto = "Q 20,000",
+            detalles = listOf("Medidas" to "4 × 3 m", "Cambio pedido" to "isla al centro", "Cambio pedido" to "ventanal a la izquierda"),
+            notas = listOf(PlannerCompartido.etiqueta("uso_del_espacio") to "Casa de campo"),
+            marcas = listOf("Arriba al centro: la cubierta en madera"),
+            otras = listOf("A · Dos aguas — Q 16,400"),
+            referencia = "VGFQ28EQ",
+        )
+        val html = PlannerCompartido.pagina(completo, "u", "m", "o")
+        assertTrue(html.contains("<span class=\"monto\">Q 24,800</span><span class=\"chip pasa\">Se pasa de su presupuesto por Q 4,800</span>"), html)
+        assertTrue(html.contains("Presupuesto del cliente: <b>Q 20,000</b>"), html)
+        // Los cambios pedidos van juntos, uno por renglón.
+        assertTrue(html.contains("<dt>Medidas</dt><dd>4 × 3 m</dd><dt>Cambio pedido</dt><dd><ul><li>isla al centro</li><li>ventanal a la izquierda</li></ul></dd>"), html)
+        assertTrue(html.contains("<h2>Notas de la conversación</h2><dl><dt>Uso del espacio</dt><dd>Casa de campo</dd></dl>"), html)
+        assertTrue(html.contains("<ol><li>Arriba al centro: la cubierta en madera</li></ol>"), html)
+        assertTrue(html.contains("<h2>Otras opciones que vio</h2><ul><li>A · Dos aguas — Q 16,400</li></ul>"), html)
+        assertTrue(html.contains("Ref. VGFQ28EQ"), html)
+        // La vista previa de WhatsApp no lleva nada de eso.
+        assertFalse(Regex("og:description\" content=\"[^\"]*20,000").containsMatchIn(html), html)
+        // Sin datos, no hay bloques vacíos.
+        val solo = PlannerCompartido.pagina(datos, "u", "m", "o")
+        assertFalse(solo.contains("class=\"info\""), solo)
+        assertFalse(solo.contains("class=\"chip"), solo)
+    }
+
+    @Test
     fun `escapa lo que viene del diseño y no acepta un color que no sea hexadecimal`() {
-        val malo = datos.copy(titulo = "Deck \"<script>alert(1)</script>", opcion = "A · it's", acento = "red;}body{display:none")
+        val malo = datos.copy(titulo = "Deck \"<script>alert(1)</script>", opcion = "A · it's", acento = "red;}body{display:none",
+            notas = listOf("<b>" to "<img src=x onerror=alert(1)>"), otras = listOf("<script>"))
         val html = PlannerCompartido.pagina(malo, "u", "m", "o")
         assertFalse(html.contains("<script>"), html)
+        assertFalse(html.contains("<img src=x"), html)
+        assertTrue(html.contains("<dt>&lt;b&gt;</dt>"), html)
         assertTrue(html.contains("Deck &quot;&lt;script&gt;alert(1)&lt;/script&gt;"), html)
         assertTrue(html.contains("A · it&#39;s"), html)
         assertFalse(html.contains("display:none"), html)

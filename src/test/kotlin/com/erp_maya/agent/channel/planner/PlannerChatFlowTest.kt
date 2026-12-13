@@ -530,9 +530,13 @@ class PlannerChatFlowTest {
         val enlace = b.contact!!.whatsappUrl
         assertTrue(enlace.startsWith("https://wa.me/50212345678?text="), enlace)
         val texto = java.net.URLDecoder.decode(enlace.substringAfter("text="), Charsets.UTF_8)
-        assertTrue(texto.contains("Opción elegida: B · Pérgola · Dos aguas, Teja — Q 21,300 (se pasa por Q 1,300)"), texto)
-        assertTrue(texto.contains("Otras opciones que vi: A · Q 16,400"), texto)
-        assertTrue(Regex("Render \\(A\\): https://agentes\\.prueba/v1/planner/d/[A-Za-z0-9]{10}\n").containsMatchIn(texto), texto)
+        // Corto: lo esencial y el enlace a la página del render, donde el asesor ve el detalle.
+        assertTrue(texto.contains("Opción elegida: B — Q 21,300 (se pasa por Q 1,300)"), texto)
+        assertTrue(texto.contains("Presupuesto: Q 20,000"), texto)
+        // B aún no tiene render: va el de A, y se dice de cuál es.
+        assertTrue(Regex("Detalle y render \\(A\\): https://agentes\\.prueba/v1/planner/d/[A-Za-z0-9]{10}\n").containsMatchIn(texto), texto)
+        assertFalse(texto.contains("Otras opciones"), texto)
+        assertFalse(texto.contains("Detalles"), texto)
         assertFalse(texto.contains("/media/"), "ya no va la dirección larga de la imagen")
 
         planner.contactar(llave, ORIGEN, s.session, PlannerContactIn("B"))
@@ -550,7 +554,7 @@ class PlannerChatFlowTest {
         renders.procesar()
         val mensaje = { java.net.URLDecoder.decode(planner.leer(llave, ORIGEN, s.session).contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8) }
         val texto = mensaje()
-        val enlace = Regex("Render \\(A\\): (https://agentes\\.prueba/v1/planner/d/([A-Za-z0-9]{10}))").find(texto)?.groupValues
+        val enlace = Regex("Detalle y render: (https://agentes\\.prueba/v1/planner/d/([A-Za-z0-9]{10}))").find(texto)?.groupValues
         assertTrue(enlace != null, texto)
         val (url, codigo) = enlace!![1] to enlace[2]
         assertTrue(mensaje().contains(url), "el mismo código en cada estado: no se crea uno por consulta")
@@ -560,10 +564,14 @@ class PlannerChatFlowTest {
         assertTrue(html.contains("<meta property=\"og:image\" content=\"$url/imagen.jpg\">"), html)
         assertTrue(html.contains("<meta property=\"og:title\" content=\"Pérgola\">"), html)
         assertTrue(html.contains("<meta property=\"og:site_name\" content=\"maderaviva.com\">"), html)
-        assertTrue(html.contains("A · Pérgola · Dos aguas"), html)
-        assertTrue(html.contains("Q 16,400"), html)
+        assertTrue(html.contains("<meta property=\"og:description\" content=\"Opción A · Q 16,400. Diseño armado en el planificador de maderaviva.com.\">"), html)
+        // La vista del asesor: todo el detalle, sin repetir el producto en la opción.
+        assertTrue(html.contains("<p class=\"op\">Opción A · Dos aguas, Policarbonato</p>"), html)
+        assertTrue(html.contains("<span class=\"monto\">Q 16,400</span><span class=\"chip ok\">Encaja en su presupuesto</span>"), html)
+        assertTrue(html.contains("Presupuesto del cliente: <b>Q 20,000</b>"), html)
+        assertTrue(html.contains("<h2>Detalle de la propuesta</h2>"), html)
+        assertTrue(html.contains("Ref. " + PlannerContacto.referencia(s.session)), html)
         assertTrue(html.contains("noindex"), html)
-        assertFalse(html.contains("20,000"), "la página no muestra el presupuesto")
 
         // Por HTTP, como lo piden WhatsApp y el asesor: sin Origin ni llave.
         val http = HttpClient.create(servidor.url).toBlocking()
@@ -601,6 +609,12 @@ class PlannerChatFlowTest {
         java.net.URLDecoder.decode(planner.leer(llave, ORIGEN, sid).contact!!.whatsappUrl.substringAfter("text="), Charsets.UTF_8)
     }
 
+    /** La página del render que abre el asesor desde el mensaje. */
+    private val paginaAsesor = { sid: String ->
+        val codigo = Regex("/v1/planner/d/([A-Za-z0-9]{10})").find(mensajeAsesor(sid))!!.groupValues[1]
+        planner.paginaCompartida(codigo).second
+    }
+
     @Test
     fun `marca el render, sale la propuesta nueva y su render parte del marcado con la imagen marcada`() {
         admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
@@ -626,8 +640,10 @@ class PlannerChatFlowTest {
         val compuesta = media.leer(guardadas.composite)!!
         assertEquals("image/jpeg", compuesta.mimeType)
         assertNotNull(javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(compuesta.bytes)))
-        assertTrue(mensajeAsesor(s.session).contains(
-            "Marcas en la imagen: 1) arriba al centro: la cubierta en madera; 2) abajo a la derecha: quitar la maceta"), mensajeAsesor(s.session))
+        // El mensaje va corto: las marcas las ve el asesor en la página del render.
+        assertFalse(mensajeAsesor(s.session).contains("Marcas"), mensajeAsesor(s.session))
+        assertTrue(paginaAsesor(s.session).contains(
+            "<ol><li>Arriba al centro: la cubierta en madera</li><li>Abajo a la derecha: quitar la maceta</li></ol>"), paginaAsesor(s.session))
 
         // Tino arma la propuesta nueva desde la marcada: su render aplica las marcas.
         planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(from = "A", requests = listOf("cubierta en madera")))
@@ -647,7 +663,7 @@ class PlannerChatFlowTest {
         assertEquals("ready", despues.options.first { it.letter == "B" }.render!!.status)
         assertNull(despues.marks)
         assertNull(sesiones.sesion(s.session, canal)!!.marks)
-        assertFalse(mensajeAsesor(s.session).contains("Marcas"))
+        assertFalse(paginaAsesor(s.session).contains("Marcas del cliente"))
     }
 
     @Test
