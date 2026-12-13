@@ -71,7 +71,8 @@
       zoomHint: 'Rueda, pellizca o doble clic para acercar · arrastra para moverte · Esc para cerrar',
       markDraw: 'Marcar cambios en la imagen', markTitle: 'Marca lo que quieres cambiar',
       markHint: 'Dibuja sobre la imagen con el dedo o el mouse y escribe qué cambiarías en cada marca.',
-      markList: 'Tus marcas', markEmpty: 'Aún no hay marcas: dibuja sobre lo que quieres cambiar.',
+      markCount1: '1 marca', markCountN: '{n} marcas', markDone: 'Listo', markDelete: 'Quitar marca',
+      markOpen: 'Ver o editar la marca {n}', markWrite: 'Escribe el cambio',
       markPlaceholder: '¿Qué cambiarías aquí?', markUndo: 'Deshacer', markClear: 'Borrar todas', markRemove: 'Quitar la marca {n}',
       markSend: 'Enviar a {n}', markSave: 'Guardar marcas', markDrop: 'Quitar las marcas',
       markMissing: 'Escribe qué cambiarías en la marca {n}.', markMax: 'Puedes hacer hasta {n} marcas.',
@@ -131,7 +132,8 @@
       zoomHint: 'Scroll, pinch or double-click to zoom · drag to move · Esc to close',
       markDraw: 'Mark changes on the image', markTitle: 'Mark what you want to change',
       markHint: 'Draw on the image with your finger or mouse and write what you would change at each mark.',
-      markList: 'Your marks', markEmpty: 'No marks yet: draw over what you want to change.',
+      markCount1: '1 mark', markCountN: '{n} marks', markDone: 'Done', markDelete: 'Remove mark',
+      markOpen: 'View or edit mark {n}', markWrite: 'Describe the change',
       markPlaceholder: 'What would you change here?', markUndo: 'Undo', markClear: 'Clear all', markRemove: 'Remove mark {n}',
       markSend: 'Send to {n}', markSave: 'Save marks', markDrop: 'Remove the marks',
       markMissing: 'Write what you would change at mark {n}.', markMax: 'You can make up to {n} marks.',
@@ -323,6 +325,7 @@
     ojo: LINEA + '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
     ojoNo: LINEA + '<path d="M3 3l18 18"/><path d="M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.1 3.9M6.4 7.4A16.6 16.6 0 0 0 2.5 12S6 18.5 12 18.5c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></svg>',
     deshacer: LINEA + '<path d="M9 6.5 4.5 11 9 15.5"/><path d="M5 11h9.5a5 5 0 0 1 0 10H12"/></svg>',
+    basura: LINEA + '<path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="m6.5 7 .9 12.2a1.3 1.3 0 0 0 1.3 1.3h6.6a1.3 1.3 0 0 0 1.3-1.3L17.5 7"/></svg>',
   };
   // Fondo del render vacío: un patrón de íconos de línea (Tino, pérgola, lámpara, regla, planta,
   // sofá, lápiz, casa, martillo) que se usa como máscara: toma el color del planificador, muy tenue.
@@ -1784,31 +1787,34 @@
   /**
    * Dibuja las marcas en un SVG cuyo viewBox es la imagen (nw × nh). `k` son
    * los px de pantalla por unidad: trazos y números miden lo mismo en pantalla
-   * sea cual sea el tamaño de la imagen.
+   * sea cual sea el tamaño de la imagen. En el editor, `resaltada` engrosa la
+   * marca que se mira o edita y `pendiente` deja en blanco el número de la que
+   * aún no dice qué cambiar.
    */
   function trazarMarcas(svg, items, nw, nh, k) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var u = 1 / (k || 1);
     items.forEach(function (m) {
-      var pts = m.points || [];
+      var pts = m.points || [], g = m.resaltada ? 1.45 : 1;
       if (!pts.length) return;
       if (pts.length === 1) {
-        svg.appendChild(svgEl('circle', { cx: pts[0][0] * nw, cy: pts[0][1] * nh, r: 6 * u, fill: ROJO_MARCA, stroke: '#fff', 'stroke-width': 2 * u }));
+        svg.appendChild(svgEl('circle', { cx: pts[0][0] * nw, cy: pts[0][1] * nh, r: 6 * u * g, fill: ROJO_MARCA, stroke: '#fff', 'stroke-width': 2 * u }));
         return;
       }
       var d = 'M' + pts.map(function (p) { return (p[0] * nw).toFixed(1) + ' ' + (p[1] * nh).toFixed(1); }).join('L');
       var base = { d: d, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-      svg.appendChild(svgEl('path', Object.assign({ stroke: '#fff', 'stroke-width': 7 * u }, base)));
-      svg.appendChild(svgEl('path', Object.assign({ stroke: ROJO_MARCA, 'stroke-width': 3.5 * u }, base)));
+      svg.appendChild(svgEl('path', Object.assign({ stroke: '#fff', 'stroke-width': 7 * u * g }, base)));
+      svg.appendChild(svgEl('path', Object.assign({ stroke: ROJO_MARCA, 'stroke-width': 3.5 * u * g }, base)));
     });
     // Los números encima de todos los trazos, al inicio de cada uno.
     items.forEach(function (m, i) {
       var p = (m.points || [])[0];
       if (!p) return;
-      var r = 11 * u;
+      var r = (m.resaltada ? 13 : 11) * u;
       var cx = Math.min(Math.max(p[0] * nw, r + u), nw - r - u), cy = Math.min(Math.max(p[1] * nh, r + u), nh - r - u);
-      svg.appendChild(svgEl('circle', { cx: cx, cy: cy, r: r, fill: ROJO_MARCA, stroke: '#fff', 'stroke-width': 2 * u }));
-      var t = svgEl('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#fff',
+      svg.appendChild(svgEl('circle', { cx: cx, cy: cy, r: r, fill: m.pendiente ? '#fff' : ROJO_MARCA,
+        stroke: m.pendiente ? ROJO_MARCA : '#fff', 'stroke-width': 2 * u }));
+      var t = svgEl('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: m.pendiente ? ROJO_MARCA : '#fff',
         'font-size': 12 * u, 'font-weight': 700, 'font-family': 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif' });
       t.textContent = String(m.n || i + 1);
       svg.appendChild(t);
@@ -1871,9 +1877,9 @@
 
   var EDITOR_CSS = [
     ':host{all:initial;font-family:inherit}',
-    '*{box-sizing:border-box}',
+    '*{box-sizing:border-box}[hidden]{display:none!important}',
     '.v{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:rgba(17,14,11,.97);color:#fff;',
-    'font-family:inherit;-webkit-font-smoothing:antialiased;animation:pl-in .18s ease-out}',
+    'font-family:inherit;-webkit-font-smoothing:antialiased;animation:pl-in .18s ease-out;outline:none}',
     '@keyframes pl-in{from{opacity:0}to{opacity:1}}',
     '.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}',
     '.bar span{min-width:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -1883,41 +1889,55 @@
     '.tools button svg{width:18px;height:18px;flex:none}',
     '.tools button:hover:not(:disabled){background:rgba(255,255,255,.18)}.tools button:disabled{opacity:.4;cursor:default}',
     '.tools button:focus-visible{outline:2px solid #fff;outline-offset:2px}',
-    '.main{flex:1;min-height:0;display:flex;gap:16px;padding:0 16px 16px}',
-    '.lienzo{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}',
+    '.lienzo{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 16px}',
     '.marco{position:relative;flex:none;border-radius:6px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.4)}',
     '.marco img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}',
-    '.trazos{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}',
-    '.panel{width:340px;flex:none;display:flex;flex-direction:column;gap:10px;background:#fff;color:#1f1b17;border-radius:16px;padding:18px;min-height:0}',
-    '.panel .tit{font-size:16px}',
-    '.panel .hint{margin:0;color:#6f655c;font-size:13px;line-height:1.45}',
-    '.lista{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px}',
-    '.vacia{margin:0;color:#8a8077;font-size:13px;padding:14px;border:1.5px dashed #e3dcd3;border-radius:12px;text-align:center}',
-    '.fila{display:flex;gap:8px;align-items:flex-start}',
-    '.fila .n{width:26px;height:26px;flex:none;border-radius:50%;background:' + ROJO_MARCA + ';color:#fff;font-size:13px;font-weight:700;',
-    'display:grid;place-items:center;margin-top:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #f3c4cf}',
-    '.fila textarea{flex:1;min-width:0;resize:none;border:1px solid #e3dcd3;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;',
-    'color:inherit;background:#fff;line-height:1.4}',
-    '.fila textarea:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}',
-    '.fila textarea.mal{border-color:#c62828}',
-    '.fila .x{flex:none;border:0;background:none;color:#8a8077;font-size:15px;padding:8px 4px;cursor:pointer;line-height:1}',
-    '.fila .x:hover{color:#1f1b17}.fila .x:focus-visible{outline:2px solid var(--c);border-radius:6px}',
-    '.err{margin:0;color:#c62828;font-size:13px}.err:empty{display:none}',
-    '.pie{display:flex;gap:10px;align-items:center}',
-    '.pie .ghost{border:0;background:none;color:#6f655c;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px 2px}',
-    '.pie .ghost:disabled{opacity:.4;cursor:default;text-decoration:none}',
-    '.pie .primary{margin-left:auto;border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:14px;',
-    'padding:11px 20px;cursor:pointer}',
-    '.pie .primary:disabled{opacity:.5;cursor:default}.pie .primary:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
-    '@media (max-width:700px){.main{flex-direction:column;gap:10px;padding:0 10px 10px}',
-    '.panel{width:auto;max-height:46vh;padding:14px;border-radius:14px}.panel .hint{display:none}.bar{padding:10px}.tools .lbl{display:none}}',
+    '.trazos{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}.trazos.sobre{cursor:pointer}',
+    // El ícono para abrir la burbuja de una marca: con el mouse encima o con Tab.
+    '.chip{position:absolute;width:30px;height:30px;margin-top:-15px;padding:0;border:0;border-radius:50%;background:#fff;color:#1f1b17;',
+    'display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:0;pointer-events:none;transform:scale(.85);',
+    'transition:opacity .12s,transform .12s}',
+    '.chip svg{width:17px;height:17px}.chip.ver,.chip:focus-visible{opacity:1;pointer-events:auto;transform:none}',
+    '.chip:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '.burbuja{position:absolute;z-index:2;background:#fff;color:#1f1b17;border-radius:14px;padding:12px;box-shadow:0 10px 32px rgba(0,0,0,.45);',
+    'animation:pl-pop .14s ease-out}',
+    '@keyframes pl-pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}',
+    '.cola{position:absolute;width:14px;height:14px;background:#fff;transform:rotate(45deg);border-radius:2px}',
+    '.cab{position:relative;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;margin-bottom:8px}',
+    '.cab .n{width:22px;height:22px;flex:none;border-radius:50%;background:' + ROJO_MARCA + ';color:#fff;font-size:12px;display:grid;place-items:center}',
+    '.burbuja textarea{position:relative;display:block;width:100%;resize:none;border:1.5px solid #e3dcd3;border-radius:10px;padding:8px 10px;',
+    'font:inherit;font-size:14px;color:inherit;background:#fff;line-height:1.4}',
+    '.burbuja textarea:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}.burbuja textarea.mal{border-color:#c62828}',
+    '.burbuja .err{position:relative;margin:6px 0 0;color:#c62828;font-size:13px}.burbuja .err:empty{display:none}',
+    '.acc{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}',
+    '.quitar{border:0;background:none;color:#8a8077;font:inherit;font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer;padding:6px 2px}',
+    '.quitar svg{width:16px;height:16px}.quitar:hover{color:#c62828}',
+    '.listo{border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:13px;padding:8px 18px;cursor:pointer}',
+    '.quitar:focus-visible,.listo:focus-visible{outline:2px solid var(--c);outline-offset:2px;border-radius:999px}',
+    '.pie{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 16px 16px}',
+    '.pie .err{margin:0;background:#fce4e2;color:#b3261e;border-radius:999px;padding:6px 14px;font-size:13px}.pie .err:empty{display:none}',
+    '.barra{display:flex;align-items:center;gap:14px;max-width:100%;min-height:52px;background:rgba(255,255,255,.1);',
+    'border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 6px 6px 18px}.barra.solo{padding-right:18px}',
+    '.barra .txt{font-size:14px;color:rgba(255,255,255,.85);line-height:1.35}',
+    '.barra .ghost{border:0;background:none;color:rgba(255,255,255,.75);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;',
+    'padding:6px 2px;white-space:nowrap}',
+    '.barra .primary{border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:14px;',
+    'padding:11px 20px;cursor:pointer;white-space:nowrap}',
+    '.barra .primary:disabled{opacity:.5;cursor:default}',
+    '.barra button:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+    '@media (max-width:700px){.bar{padding:10px}.tools .lbl{display:none}.lienzo{padding:0 10px}.pie{padding:10px}',
+    '.barra{width:100%;border-radius:18px;padding:8px 8px 8px 14px;gap:10px}.barra.solo{padding-right:14px}.barra .txt{flex:1;font-size:13px}',
+    // 16px: el teléfono no acerca la página al escribir.
+    '.burbuja textarea{font-size:16px}}',
   ].join('');
 
   /**
    * El editor de marcas, sobre toda la página (como el visor): la imagen
-   * entera, sin recortes, para dibujar encima con el dedo o el mouse, y a un
-   * lado (abajo en el teléfono) la lista de marcas con lo que cambiaría en
-   * cada una. Al enviar, se guardan y, con chat, se le cuentan a Tino.
+   * entera, sin recortes, para dibujar encima con el dedo o el mouse. Cada
+   * trazo abre su burbuja junto al número para escribir qué cambiaría; con el
+   * mouse encima de un trazo aparece el ícono que la vuelve a abrir, y en el
+   * teléfono basta tocarlo. Al enviar, se guardan y, con chat, se le cuentan a
+   * Tino.
    */
   function abrirMarcas(src, rutaImg, previas, origen) {
     var cap = document.createElement('div');
@@ -1927,6 +1947,7 @@
     var sr = cap.attachShadow ? cap.attachShadow({ mode: 'open' }) : cap;
     var estilo = el('style'); estilo.textContent = EDITOR_CSS; sr.appendChild(estilo);
     var v = el('div', 'v');
+    v.tabIndex = -1;
     v.setAttribute('role', 'dialog');
     v.setAttribute('aria-modal', 'true');
     v.setAttribute('aria-label', T.markTitle);
@@ -1953,7 +1974,6 @@
     tools.appendChild(cerrarBtn);
     bar.appendChild(tools);
 
-    var main = el('div', 'main');
     var lienzo = el('div', 'lienzo');
     var marco = el('div', 'marco');
     var img = el('img');
@@ -1964,106 +1984,323 @@
     marco.appendChild(svg);
     lienzo.appendChild(marco);
 
-    var panel = el('div', 'panel');
-    panel.appendChild(el('b', 'tit', T.markList));
-    panel.appendChild(el('p', 'hint', T.markHint));
-    var lista = el('div', 'lista');
-    panel.appendChild(lista);
+    var pie = el('div', 'pie');
     var error = el('p', 'err');
     error.setAttribute('role', 'alert');
-    panel.appendChild(error);
-    var pie = el('div', 'pie');
+    var barra = el('div', 'barra');
+    var resumen = el('span', 'txt');
+    resumen.setAttribute('aria-live', 'polite');
     var borrar = el('button', 'ghost', T.markClear);
     borrar.type = 'button';
-    borrar.addEventListener('click', function () { marcas = []; error.textContent = ''; pintarTrazos(); pintarLista(); });
+    borrar.addEventListener('click', function () { cerrarBurbuja(false); marcas = []; encima = -1; error.textContent = ''; refrescar(); });
     var enviarBtn = el('button', 'primary');
     enviarBtn.type = 'button';
     enviarBtn.addEventListener('click', guardarTodo);
-    pie.appendChild(borrar);
-    pie.appendChild(enviarBtn);
-    panel.appendChild(pie);
-    main.appendChild(lienzo);
-    main.appendChild(panel);
+    barra.appendChild(resumen);
+    barra.appendChild(borrar);
+    barra.appendChild(enviarBtn);
+    pie.appendChild(error);
+    pie.appendChild(barra);
     v.appendChild(bar);
-    v.appendChild(main);
+    v.appendChild(lienzo);
+    v.appendChild(pie);
     sr.appendChild(v);
     var overflowPrevio = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
 
     var marcas = (previas || []).map(function (m) { return { points: m.points.slice(), comment: m.comment || '' }; });
     var habia = marcas.length > 0;
-    var actual = null, nw = 0, nh = 0, k = 1;
+    // actual: el trazo en curso; toque: el dedo o el clic que lo empezó.
+    var actual = null, toque = null, nw = 0, nh = 0, k = 1;
+    // abierta: la marca cuya burbuja está abierta; encima: la que tiene el mouse encima.
+    var abierta = -1, burbuja = null, encima = -1, chips = [], ocultarChip = 0;
+    var R = 11;
 
     /** La imagen entera dentro del espacio libre; el SVG la cubre exacta. */
     function medir() {
       nw = img.naturalWidth; nh = img.naturalHeight;
       if (!nw || !nh) return;
-      var W = Math.max(lienzo.clientWidth, 50), H = Math.max(lienzo.clientHeight, 50);
+      var cs = getComputedStyle(lienzo);
+      var W = Math.max(lienzo.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), 50), H = Math.max(lienzo.clientHeight, 50);
       k = Math.min(W / nw, H / nh);
       marco.style.width = Math.round(nw * k) + 'px';
       marco.style.height = Math.round(nh * k) + 'px';
       svg.setAttribute('viewBox', '0 0 ' + nw + ' ' + nh);
       pintarTrazos();
+      ubicar();
     }
     function pintarTrazos() {
       if (!nw) return;
-      var todas = marcas.map(function (m, i) { return { n: i + 1, points: m.points }; });
-      if (actual) todas.push({ n: marcas.length + 1, points: actual.points });
+      var todas = marcas.map(function (m, i) {
+        return { n: i + 1, points: m.points, resaltada: i === abierta || i === encima, pendiente: i !== abierta && !m.comment.trim() };
+      });
+      if (actual && toque && toque.movido) todas.push({ n: marcas.length + 1, points: actual.points, resaltada: true });
       trazarMarcas(svg, todas, nw, nh, k);
     }
-    function pintarLista(enfocarUltima) {
-      lista.textContent = '';
-      if (!marcas.length) lista.appendChild(el('p', 'vacia', T.markEmpty));
+    function refrescar() {
+      pintarTrazos();
+      pintarChips();
+      pintarPie();
+      ubicar();
+    }
+    function pintarPie() {
+      var n = marcas.length;
+      resumen.textContent = n ? f(n === 1 ? T.markCount1 : T.markCountN, { n: n }) : T.markHint;
+      borrar.hidden = !n;
+      enviarBtn.hidden = !n && !habia;
+      enviarBtn.textContent = !n && habia ? T.markDrop : config.chat ? f(T.markSend, { n: T.tinoName }) : T.markSave;
+      barra.classList.toggle('solo', enviarBtn.hidden);
+      deshacer.disabled = !n;
+    }
+
+    /** El centro del número de la marca i, en px de la pantalla. */
+    function numeroEn(i) {
+      var r = marco.getBoundingClientRect(), p = marcas[i].points[0];
+      return {
+        x: r.left + Math.min(Math.max(p[0] * r.width, R + 1), r.width - R - 1),
+        y: r.top + Math.min(Math.max(p[1] * r.height, R + 1), r.height - R - 1),
+      };
+    }
+    /** La marca bajo el punto (de 0 a 1), por su trazo o su número; -1 si no hay ninguna cerca. */
+    function marcaEn(p) {
+      var W = nw * k, H = nh * k, x = p[0] * W, y = p[1] * H, mejor = -1, min = 12;
+      function aSegmento(a, b) {
+        var ax = a[0] * W, ay = a[1] * H, dx = b[0] * W - ax, dy = b[1] * H - ay, l = dx * dx + dy * dy;
+        var t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+        return Math.sqrt(Math.pow(x - ax - t * dx, 2) + Math.pow(y - ay - t * dy, 2));
+      }
       marcas.forEach(function (m, i) {
-        var fila = el('div', 'fila');
-        fila.appendChild(el('span', 'n', String(i + 1)));
-        var t = el('textarea');
-        t.rows = 2;
-        t.maxLength = LARGO_MARCA;
-        t.placeholder = T.markPlaceholder;
-        t.value = m.comment;
-        t.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
-        t.addEventListener('input', function () { m.comment = t.value; error.textContent = ''; t.classList.remove('mal'); });
-        // Enter termina la marca (Mayús+Enter, salto de línea).
-        t.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); t.blur(); } });
-        fila.appendChild(t);
-        var x = el('button', 'x', '✕');
-        x.type = 'button';
-        x.title = f(T.markRemove, { n: i + 1 });
-        x.setAttribute('aria-label', x.title);
-        x.addEventListener('click', function () { marcas.splice(i, 1); error.textContent = ''; pintarTrazos(); pintarLista(); });
-        fila.appendChild(x);
-        lista.appendChild(fila);
-        if (enfocarUltima && i === marcas.length - 1) setTimeout(function () { t.focus(); }, 0);
+        var pts = m.points, d = Infinity;
+        var cx = Math.min(Math.max(pts[0][0] * W, R + 1), W - R - 1), cy = Math.min(Math.max(pts[0][1] * H, R + 1), H - R - 1);
+        d = Math.max(0, Math.sqrt(Math.pow(x - cx, 2) + Math.pow(y - cy, 2)) - R);
+        for (var j = 1; j < pts.length; j++) d = Math.min(d, aSegmento(pts[j - 1], pts[j]));
+        if (d <= min) { min = d; mejor = i; }
       });
-      deshacer.disabled = !marcas.length;
-      borrar.disabled = !marcas.length;
-      enviarBtn.textContent = !marcas.length && habia ? T.markDrop : config.chat ? f(T.markSend, { n: T.tinoName }) : T.markSave;
-      enviarBtn.disabled = !marcas.length && !habia;
+      return mejor;
+    }
+
+    function pintarChips() {
+      chips.forEach(function (c) { c.remove(); });
+      chips = marcas.map(function (m, i) {
+        var c = el('button', 'chip');
+        c.type = 'button';
+        c.innerHTML = ICONOS.chat;
+        c.title = f(T.markOpen, { n: i + 1 });
+        c.setAttribute('aria-label', c.title);
+        c.addEventListener('click', function () { abrirBurbuja(i, true); });
+        c.addEventListener('pointerenter', function () { clearTimeout(ocultarChip); });
+        c.addEventListener('pointerleave', programarOcultar);
+        v.insertBefore(c, burbuja ? burbuja.el : null);
+        return c;
+      });
+    }
+    function mostrarChip(i) {
+      chips.forEach(function (c, j) { c.classList.toggle('ver', j === i && j !== abierta); });
+    }
+    /** Con el mouse encima de un trazo: se resalta y aparece su ícono. */
+    function sobrevolar(i) {
+      svg.classList.toggle('sobre', i >= 0);
+      if (i < 0) { if (encima >= 0) programarOcultar(); return; }
+      clearTimeout(ocultarChip);
+      if (i === encima) return;
+      encima = i;
+      pintarTrazos();
+      mostrarChip(i);
+    }
+    function programarOcultar() {
+      clearTimeout(ocultarChip);
+      ocultarChip = setTimeout(function () {
+        encima = -1;
+        svg.classList.remove('sobre');
+        mostrarChip(-1);
+        pintarTrazos();
+      }, 220);
+    }
+
+    /** Los íconos junto a cada número y la burbuja abierta, sobre la imagen como esté ahora. */
+    function ubicar() {
+      if (!nw) return;
+      var VW = v.clientWidth;
+      var r = marco.getBoundingClientRect();
+      chips.forEach(function (c, i) {
+        // Del lado contrario a donde va el trazo, para no taparlo.
+        var p = numeroEn(i), pts = marcas[i].points, medio = 0;
+        pts.forEach(function (q) { medio += q[0]; });
+        medio = r.left + medio / pts.length * r.width;
+        var der = p.x + R + 6, izq = p.x - R - 6 - 30;
+        var x = medio > p.x + 2 ? (izq >= 4 ? izq : der) : (der + 30 <= VW - 4 ? der : izq);
+        c.style.left = x + 'px';
+        c.style.top = p.y + 'px';
+      });
+      ubicarBurbuja();
+    }
+    /**
+     * Junto al número, del lado que menos tape el trazo (en el teléfono, debajo
+     * o encima, a lo ancho), con la cola hacia el número. Nunca bajo la barra
+     * de arriba, la de abajo ni el teclado.
+     */
+    function ubicarBurbuja() {
+      if (!burbuja) return;
+      var b = burbuja.el, c = numeroEn(abierta), VW = v.clientWidth, vv = window.visualViewport;
+      var arriba = bar.getBoundingClientRect().bottom + 6;
+      var abajo = pie.getBoundingClientRect().top - 6;
+      if (vv) abajo = Math.min(abajo, vv.offsetTop + vv.height - 8);
+      var angosto = VW <= 600, w = angosto ? VW - 20 : Math.min(290, VW - 20), sep = R + 12;
+      b.style.width = w + 'px';
+      var h = b.offsetHeight;
+      // Lo que ocupa el trazo en pantalla.
+      var r = marco.getBoundingClientRect(), tz = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+      marcas[abierta].points.forEach(function (p) {
+        var x = r.left + p[0] * r.width, y = r.top + p[1] * r.height;
+        tz.l = Math.min(tz.l, x); tz.r = Math.max(tz.r, x); tz.t = Math.min(tz.t, y); tz.b = Math.max(tz.b, y);
+      });
+      function caja(lado) {
+        var x, y;
+        if (lado === 'der' || lado === 'izq') {
+          x = lado === 'der' ? c.x + sep : c.x - sep - w;
+          y = Math.max(arriba, Math.min(c.y - 26, abajo - h));
+        } else {
+          x = Math.min(Math.max(c.x - w / 2, 10), VW - w - 10);
+          y = lado === 'abajo' ? c.y + sep : c.y - sep - h;
+        }
+        return {
+          x: x, y: y,
+          cabe: x >= 10 && x + w <= VW - 10 && y >= arriba && y + h <= abajo,
+          tapa: Math.max(0, Math.min(x + w, tz.r) - Math.max(x, tz.l)) * Math.max(0, Math.min(y + h, tz.b) - Math.max(y, tz.t)),
+        };
+      }
+      // Primero el lado contrario a donde va el trazo; a igual tapado, gana el primero.
+      var lados = angosto ? ['abajo', 'arriba'] : (tz.l + tz.r) / 2 > c.x ? ['izq', 'der', 'abajo', 'arriba'] : ['der', 'izq', 'abajo', 'arriba'];
+      var mejor = null;
+      lados.forEach(function (l) { var o = caja(l); if (o.cabe && (!mejor || o.tapa < mejor.tapa)) mejor = o; });
+      if (!mejor) {
+        // No cabe entera (el teclado abierto): lo más cerca del número que se vea.
+        mejor = caja(lados[0]);
+        mejor.x = Math.min(Math.max(mejor.x, 10), VW - w - 10);
+        mejor.y = Math.max(arriba, Math.min(mejor.y, abajo - h));
+      }
+      var x = mejor.x, y = mejor.y;
+      b.style.left = Math.round(x) + 'px';
+      b.style.top = Math.round(y) + 'px';
+      // La cola, del borde que mira al número.
+      var cs = burbuja.cola.style;
+      cs.left = cs.right = cs.top = cs.bottom = '';
+      cs.display = '';
+      if (c.x < x || c.x > x + w) {
+        cs.top = Math.round(Math.min(Math.max(c.y - y - 7, 12), h - 26)) + 'px';
+        cs[c.x < x ? 'left' : 'right'] = '-6px';
+      } else if (c.y < y || c.y > y + h) {
+        cs.left = Math.round(Math.min(Math.max(c.x - x - 7, 14), w - 28)) + 'px';
+        cs[c.y < y ? 'top' : 'bottom'] = '-6px';
+      } else cs.display = 'none';
+    }
+
+    function abrirBurbuja(i, enfocar) {
+      cerrarBurbuja(false);
+      abierta = i;
+      var m = marcas[i];
+      var b = el('div', 'burbuja');
+      b.setAttribute('role', 'group');
+      b.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
+      var cola = el('span', 'cola');
+      b.appendChild(cola);
+      var cab = el('div', 'cab');
+      cab.appendChild(el('span', 'n', String(i + 1)));
+      cab.appendChild(el('span', null, T.markPlaceholder));
+      b.appendChild(cab);
+      var t = el('textarea');
+      t.rows = 2;
+      t.maxLength = LARGO_MARCA;
+      t.placeholder = T.markWrite;
+      t.value = m.comment;
+      t.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
+      var err = el('p', 'err');
+      err.setAttribute('role', 'alert');
+      t.addEventListener('input', function () { m.comment = t.value; err.textContent = ''; t.classList.remove('mal'); ubicarBurbuja(); });
+      // Enter cierra la burbuja (Mayús+Enter, salto de línea).
+      t.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); cerrarBurbuja(true); } });
+      b.appendChild(t);
+      b.appendChild(err);
+      var acc = el('div', 'acc');
+      var quitar = el('button', 'quitar');
+      quitar.type = 'button';
+      quitar.innerHTML = ICONOS.basura;
+      quitar.appendChild(el('span', null, T.markDelete));
+      quitar.setAttribute('aria-label', f(T.markRemove, { n: i + 1 }));
+      quitar.addEventListener('click', function () { quitarMarca(i); });
+      var listo = el('button', 'listo', T.markDone);
+      listo.type = 'button';
+      listo.addEventListener('click', function () { cerrarBurbuja(true); });
+      acc.appendChild(quitar);
+      acc.appendChild(listo);
+      b.appendChild(acc);
+      v.appendChild(b);
+      burbuja = { el: b, cola: cola, t: t, err: err };
+      pintarTrazos();
+      mostrarChip(-1);
+      ubicarBurbuja();
+      if (enfocar) {
+        // En el mismo toque, para que el teléfono abra el teclado.
+        try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); }
+        setTimeout(function () { if (burbuja && burbuja.t === t && sr.activeElement !== t) try { t.focus({ preventScroll: true }); } catch (e) { /* nada */ } }, 0);
+      }
+      return burbuja;
+    }
+    function cerrarBurbuja(devolverFoco) {
+      if (!burbuja) return;
+      burbuja.el.remove();
+      burbuja = null;
+      abierta = -1;
+      pintarTrazos();
+      if (devolverFoco) try { v.focus({ preventScroll: true }); } catch (e) { /* nada */ }
+    }
+    function quitarMarca(i) {
+      cerrarBurbuja(false);
+      marcas.splice(i, 1);
+      encima = -1;
+      error.textContent = '';
+      refrescar();
+      try { v.focus({ preventScroll: true }); } catch (e) { /* nada */ }
     }
     function quitarUltima() {
-      if (!marcas.length) return;
-      marcas.pop();
-      error.textContent = '';
-      pintarTrazos();
-      pintarLista();
+      if (marcas.length) quitarMarca(marcas.length - 1);
     }
+    function nuevaMarca(m) {
+      marcas.push(m);
+      encima = -1;
+      refrescar();
+      abrirBurbuja(marcas.length - 1, true);
+    }
+
     /** El punto bajo el dedo, de 0 a 1 sobre la imagen. */
     function punto(e) {
       var r = marco.getBoundingClientRect();
       var x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
       return [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000];
     }
+    // Arrastrar dibuja una marca nueva; un toque sobre una marca abre su
+    // burbuja, con una burbuja abierta la cierra y en un lugar libre deja una
+    // marca de un punto.
     svg.addEventListener('pointerdown', function (e) {
-      if (e.button > 0 || actual) return;
-      if (marcas.length >= MAX_MARCAS) { error.textContent = f(T.markMax, { n: MAX_MARCAS }); return; }
+      if (e.button > 0 || toque) return;
       e.preventDefault();
+      var p = punto(e);
+      toque = { x: e.clientX, y: e.clientY, sobre: marcaEn(p), cerro: !!burbuja, movido: false };
+      cerrarBurbuja(false);
+      mostrarChip(-1);
+      error.textContent = '';
+      if (marcas.length < MAX_MARCAS) actual = { points: [p], comment: '' };
+      else if (toque.sobre < 0 && !toque.cerro) error.textContent = f(T.markMax, { n: MAX_MARCAS });
       try { svg.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
-      actual = { points: [punto(e)], comment: '' };
-      pintarTrazos();
     });
     svg.addEventListener('pointermove', function (e) {
+      if (!toque) { if (e.pointerType === 'mouse' && nw) sobrevolar(marcaEn(punto(e))); return; }
       if (!actual) return;
+      if (!toque.movido) {
+        if (Math.abs(e.clientX - toque.x) + Math.abs(e.clientY - toque.y) < 6) return;
+        toque.movido = true;
+        encima = -1;
+      }
       var eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       (eventos.length ? eventos : [e]).forEach(function (ev) {
         var p = punto(ev), u = actual.points[actual.points.length - 1];
@@ -2071,28 +2308,35 @@
       });
       pintarTrazos();
     });
-    function terminarTrazo() {
-      if (!actual) return;
-      marcas.push(actual);
+    function soltar(e) {
+      if (!toque) return;
+      var t = toque, trazo = actual;
+      toque = null;
       actual = null;
-      error.textContent = '';
+      if (t.movido && trazo) { nuevaMarca(trazo); return; }
       pintarTrazos();
-      pintarLista(true);
+      if (e.type === 'pointercancel') return;
+      if (t.sobre >= 0) abrirBurbuja(t.sobre, true);
+      else if (!t.cerro && trazo) nuevaMarca(trazo);
     }
-    svg.addEventListener('pointerup', terminarTrazo);
-    svg.addEventListener('pointercancel', terminarTrazo);
+    svg.addEventListener('pointerup', soltar);
+    svg.addEventListener('pointercancel', soltar);
+    svg.addEventListener('pointerleave', function () { if (!toque && encima >= 0) programarOcultar(); });
 
     function guardarTodo() {
       for (var i = 0; i < marcas.length; i++) {
         if (!marcas[i].comment.trim()) {
-          error.textContent = f(T.markMissing, { n: i + 1 });
-          var ts = lista.querySelectorAll('textarea');
-          if (ts[i]) { ts[i].classList.add('mal'); ts[i].focus(); }
+          var b = abrirBurbuja(i, true);
+          b.err.textContent = f(T.markMissing, { n: i + 1 });
+          b.t.classList.add('mal');
+          ubicarBurbuja();
           return;
         }
       }
+      cerrarBurbuja(false);
       var items = marcas.map(function (m) { return { points: m.points, comment: m.comment.replace(/\s+/g, ' ').trim() }; });
       enviarBtn.disabled = true;
+      error.textContent = '';
       pedir('POST', ruta('/marks'), { image: rutaImg, marks: items }).then(function (res) {
         if (!res.ok) { enviarBtn.disabled = false; error.textContent = motivo(res); return; }
         cerrar();
@@ -2108,20 +2352,25 @@
 
     function tecla(e) {
       var escribiendoAqui = sr.activeElement && sr.activeElement.tagName === 'TEXTAREA';
-      if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+      if (e.key === 'Escape') { e.preventDefault(); if (burbuja) cerrarBurbuja(true); else cerrar(); }
       else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !escribiendoAqui) { e.preventDefault(); quitarUltima(); }
     }
+    var vv = window.visualViewport;
     document.addEventListener('keydown', tecla, true);
     window.addEventListener('resize', medir);
+    // El teclado del teléfono achica lo visible: la burbuja se corre encima.
+    if (vv) { vv.addEventListener('resize', ubicar); vv.addEventListener('scroll', ubicar); }
     img.addEventListener('load', medir);
     img.src = src;
     if (img.complete) medir();
-    pintarLista();
+    refrescar();
     cerrarBtn.focus();
 
     function cerrar() {
+      clearTimeout(ocultarChip);
       document.removeEventListener('keydown', tecla, true);
       window.removeEventListener('resize', medir);
+      if (vv) { vv.removeEventListener('resize', ubicar); vv.removeEventListener('scroll', ubicar); }
       document.documentElement.style.overflow = overflowPrevio;
       if (cap.parentNode) cap.parentNode.removeChild(cap);
       if (origen && origen.isConnected) try { origen.focus(); } catch (err) { /* nada */ }
