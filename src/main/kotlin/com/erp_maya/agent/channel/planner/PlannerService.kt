@@ -540,13 +540,20 @@ open class PlannerService(
     // ── enlace corto del render (lo abre el asesor desde WhatsApp) ─────────
 
     /** Lo que muestra la página del enlace corto: el render de una opción del planificador. */
-    class PlannerCompartidoVista(val datos: PlannerCompartido.Datos, val llave: String, val mediaId: String)
+    class PlannerCompartidoVista(
+        val datos: PlannerCompartido.Datos,
+        val llave: String,
+        val mediaId: String,
+        /** La foto de su espacio sobre la que se hizo el render; null si salió sin foto o ya venció. */
+        val fotoId: String? = null,
+    )
 
     /**
      * El render de un enlace corto, con todo el detalle para el asesor: su
      * opción, el semáforo, el presupuesto, las notas, las marcas y las demás
-     * opciones. Null si venció, si el planificador ya no está activo o si no es
-     * un render (la foto que subió el cliente no se comparte por aquí).
+     * opciones, y la foto de su espacio sobre la que se hizo. Null si venció,
+     * si el planificador ya no está activo o si no es un render (la foto que
+     * subió el cliente no tiene enlace propio: va en la página de su render).
      */
     open fun compartido(codigo: String): PlannerCompartidoVista? {
         val a = media.porCodigo(codigo) ?: return null
@@ -583,7 +590,9 @@ open class PlannerService(
             },
             referencia = PlannerContacto.referencia(a.sessionRef),
         )
-        return PlannerCompartidoVista(datos, w.publicKey, a.id)
+        // La de ese render, no la última que subió: si la cambió después, el render no es sobre la nueva.
+        val foto = o.renderJobId?.let { sesiones.fotoDeRender(it) }?.takeIf { id -> media.leerDatos(id)?.widgetKey == w.publicKey }
+        return PlannerCompartidoVista(datos, w.publicKey, a.id, foto)
     }
 
     /** La página del enlace corto: 200 con el render o 404 «ya no está disponible». */
@@ -593,7 +602,8 @@ open class PlannerService(
         // Absolutas para la vista previa (WhatsApp no resuelve relativas); sin dirección pública, relativas al servicio.
         val base = publicUrl.trim().trimEnd('/')
         val url = "$base$RUTA_COMPARTIDO$codigo"
-        return 200 to PlannerCompartido.pagina(v.datos, url, "$url/imagen.jpg", "$base/v1/planner${ruta(v.llave, v.mediaId)}", firma)
+        val foto = v.fotoId?.let { "$base/v1/planner${ruta(v.llave, it)}" }
+        return 200 to PlannerCompartido.pagina(v.datos, url, "$url/imagen.jpg", "$base/v1/planner${ruta(v.llave, v.mediaId)}", firma, foto)
     }
 
     /** La miniatura del render de un enlace corto (liviana: WhatsApp no muestra vistas previas pesadas). Null si venció. */

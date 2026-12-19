@@ -62,6 +62,20 @@ class PlannerCompartidoTest {
     }
 
     @Test
+    fun `con la foto de su espacio la muestra para compararla con el render`() {
+        val foto = "https://s.gt/v1/planner/pk_x/media/wm_foto"
+        val html = PlannerCompartido.pagina(datos, "u", "m", "o", null, foto)
+        assertTrue(html.contains("<section class=\"foto\"><a href=\"$foto\" target=\"_blank\" rel=\"noopener\">" +
+            "<img src=\"$foto\" alt=\"Foto del espacio del cliente\" loading=\"lazy\"></a>"), html)
+        assertTrue(html.contains("<h2>Foto del espacio del cliente</h2><p>El render se hizo sobre esta foto que subió el cliente.</p>"), html)
+        assertTrue(html.contains(">Ver la foto en tamaño completo</a>"), html)
+        // La vista previa de WhatsApp sigue siendo el render.
+        assertTrue(html.contains("<meta property=\"og:image\" content=\"m\">"), html)
+        assertFalse(PlannerCompartido.pagina(datos, "u", "m", "o").contains("class=\"foto\""), "sin foto no hay sección")
+        assertTrue(PlannerCompartido.pagina(datos.copy(lang = "en"), "u", "m", "o", null, foto).contains("<h2>Customer&#39;s photo of the space</h2>"))
+    }
+
+    @Test
     fun `escapa lo que viene del diseño y no acepta un color que no sea hexadecimal`() {
         val malo = datos.copy(titulo = "Deck \"<script>alert(1)</script>", opcion = "A · it's", acento = "red;}body{display:none",
             notas = listOf("<b>" to "<img src=x onerror=alert(1)>"), otras = listOf("<script>"))

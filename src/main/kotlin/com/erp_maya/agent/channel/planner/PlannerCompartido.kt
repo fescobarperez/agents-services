@@ -8,8 +8,9 @@ package com.erp_maya.agent.channel.planner
  * del render, título y una descripción breve).
  *
  * Es la vista del asesor: el mensaje va con lo esencial y aquí está todo el
- * detalle (la propuesta, su semáforo, el presupuesto, las notas de la
- * conversación, las marcas y las otras opciones). La protege el código, que no
+ * detalle (la propuesta, su semáforo, el presupuesto, la foto de su espacio
+ * sobre la que se hizo el render, las notas de la conversación, las marcas y
+ * las otras opciones). La protege el código, que no
  * se adivina, vence con el render y no se indexa. Sin IO.
  */
 object PlannerCompartido {
@@ -64,6 +65,9 @@ object PlannerCompartido {
         val marcas: String,
         val otras: String,
         val referencia: String,
+        val foto: String,
+        val fotoNota: String,
+        val verFoto: String,
     )
 
     private val ES = Textos(
@@ -84,6 +88,9 @@ object PlannerCompartido {
         marcas = "Marcas del cliente sobre la imagen",
         otras = "Otras opciones que vio",
         referencia = "Ref.",
+        foto = "Foto del espacio del cliente",
+        fotoNota = "El render se hizo sobre esta foto que subió el cliente.",
+        verFoto = "Ver la foto en tamaño completo",
     )
 
     private val EN = Textos(
@@ -104,6 +111,9 @@ object PlannerCompartido {
         marcas = "Customer's marks on the image",
         otras = "Other options they looked at",
         referencia = "Ref.",
+        foto = "Customer's photo of the space",
+        fotoNota = "The render was made on this photo the customer uploaded.",
+        verFoto = "See the full-size photo",
     )
 
     private fun textos(lang: String) = if (lang == "en") EN else ES
@@ -126,9 +136,10 @@ object PlannerCompartido {
 
     /**
      * La página. `url` es su propia dirección absoluta, `miniatura` la imagen
-     * liviana de la vista previa y `original` el render en tamaño completo.
+     * liviana de la vista previa, `original` el render en tamaño completo y
+     * `foto` la foto de su espacio sobre la que se hizo (null si salió sin foto).
      */
-    fun pagina(d: Datos, url: String, miniatura: String, original: String, firmaUrl: String? = null): String {
+    fun pagina(d: Datos, url: String, miniatura: String, original: String, firmaUrl: String? = null, foto: String? = null): String {
         val t = textos(d.lang)
         // Breve: WhatsApp la corta a dos líneas. El detalle está en la página.
         val descripcion = listOfNotNull(d.letra?.let { opcion(d.lang, it) }, d.precio).joinToString(" · ")
@@ -168,6 +179,14 @@ object PlannerCompartido {
             }
             d.presupuesto?.let { append("<p class=\"presu\">").append(e(t.presupuesto)).append(": <b>").append(e(it)).append("</b></p>") }
             append("</section>")
+
+            // El antes: la foto que subió, para compararla con el render.
+            foto?.let { f ->
+                append("<section class=\"foto\"><a href=\"").append(e(f)).append("\" target=\"_blank\" rel=\"noopener\">")
+                append("<img src=\"").append(e(f)).append("\" alt=\"").append(e(t.foto)).append("\" loading=\"lazy\"></a>")
+                append("<div><h2>").append(e(t.foto)).append("</h2><p>").append(e(t.fotoNota)).append("</p>")
+                append("<a class=\"full\" href=\"").append(e(f)).append("\" target=\"_blank\" rel=\"noopener\">").append(e(t.verFoto)).append("</a></div></section>")
+            }
 
             val bloques = buildList {
                 if (d.detalles.isNotEmpty()) add(t.detalle to lista(d.detalles))
@@ -246,7 +265,11 @@ object PlannerCompartido {
             ".chip.ok{background:#e3f1e5;color:#1e6b34}.chip.justo{background:#fbf0d9;color:#7a5203}.chip.pasa{background:#fce4e2;color:#b3261e}" +
             ".presu{margin:8px 0 0;color:#5c544b;font-size:.92rem}.presu b{color:#1f1b17}" +
             ".info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 36px;border-top:1px solid #eee7de;padding-top:22px}" +
-            ".bloque h2{margin:0 0 8px;color:#8a7f75;font-size:.74rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}" +
+            ".foto{display:flex;align-items:center;gap:18px;border-top:1px solid #eee7de;padding-top:18px;padding-bottom:18px}" +
+            ".foto>a{flex:none;display:block;width:200px;border-radius:12px;overflow:hidden;background:#e9e3da}" +
+            ".foto img{display:block;width:100%;height:150px;object-fit:cover}" +
+            ".foto p{margin:0 0 8px;color:#4a433c;font-size:.92rem}" +
+            ".bloque h2,.foto h2{margin:0 0 8px;color:#8a7f75;font-size:.74rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}" +
             "dl{margin:0}dt{font-size:.88rem;font-weight:600;color:#1f1b17}dd{margin:2px 0 12px;color:#4a433c;font-size:.92rem}" +
             "dd:last-child{margin-bottom:0}ul,ol{margin:0;padding-left:18px;color:#4a433c;font-size:.92rem}li+li{margin-top:4px}" +
             ".pie{border-top:1px solid #eee7de;padding-top:16px;padding-bottom:22px}" +
@@ -256,6 +279,7 @@ object PlannerCompartido {
             ".ref{color:#7a7168;font-size:.85rem;font-weight:600;letter-spacing:.03em}" +
             "footer{margin-top:18px;color:#9a9087;font-size:.78rem}footer a{color:inherit}" +
             "@media (max-width:640px){body{padding:12px 10px}section{padding:16px 18px}.info{grid-template-columns:1fr;gap:18px}" +
+            ".foto{flex-direction:column;align-items:stretch;gap:12px}.foto>a{width:100%}.foto img{height:auto;max-height:50vh;object-fit:contain}" +
             "h1{font-size:1.3rem}}"
 
     private fun e(s: String) = buildString(s.length) {

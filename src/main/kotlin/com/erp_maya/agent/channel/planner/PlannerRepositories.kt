@@ -348,8 +348,41 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
               AND marks->>'letter' IS NOT NULL AND marks->>'job' = ?
             """.trimIndent(),
         ) { st -> st.setLong(1, jobId); st.setString(2, jobId.toString()); st.executeUpdate() }
+        // La foto de su espacio vive lo que el render: el asesor la ve junto a él.
+        fotoDeRender(jobId)?.let { foto ->
+            jdbc.prepareStatement(
+                """
+                UPDATE web_media f SET expires_at = r.expires_at FROM web_media r
+                WHERE f.id = ? AND r.id = ? AND r.expires_at > f.expires_at
+                """.trimIndent(),
+            ) { st -> st.setString(1, foto); st.setString(2, mediaId); st.executeUpdate() }
+        }
         return listo
     }
+
+    /**
+     * La foto del espacio sobre la que se hizo un render: la base de su
+     * trabajo o, si partió de otro render (marcas sobre el render), la de ese,
+     * hasta llegar a la foto. Null si salió sin foto.
+     */
+    @Transactional(readOnly = true)
+    open fun fotoDeRender(jobId: Long): String? =
+        jdbc.prepareStatement(
+            """
+            WITH RECURSIVE cadena(media, paso) AS (
+              SELECT base_media_id, 1 FROM render_jobs WHERE id = ?
+              UNION ALL
+              SELECT j.base_media_id, c.paso + 1 FROM cadena c JOIN render_jobs j ON j.result_media_id = c.media
+              WHERE c.media <> '' AND c.paso < $MAX_CADENA_RENDERS
+            )
+            SELECT media FROM cadena c WHERE NOT EXISTS (SELECT 1 FROM render_jobs j WHERE j.result_media_id = c.media)
+            ORDER BY paso DESC LIMIT 1
+            """.trimIndent(),
+        ) { st ->
+            st.setLong(1, jobId)
+            val rs = st.executeQuery()
+            if (rs.next()) listOf(rs.getString(1)) else emptyList()
+        }.firstOrNull()?.takeIf { it.isNotBlank() }
 
     /**
      * No se pudo (o no se pudo encolar): se descuenta del tope. Si la opcion
@@ -454,6 +487,8 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         const val PREFIJO = "ps_"
         val ID = Regex("^ps_[A-Za-z0-9]{32}$")
         const val MAX_LETRAS = 26
+        /** Cuántos renders encadenados (marcas sobre un render) se recorren para llegar a la foto. */
+        const val MAX_CADENA_RENDERS = 20
 
         const val EV_INICIO = "session_started"
         const val EV_PRESUPUESTO = "budget_changed"

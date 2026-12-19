@@ -667,6 +667,54 @@ class PlannerChatFlowTest {
     }
 
     @Test
+    fun `la pagina del asesor lleva la foto sobre la que se hizo el render, aunque luego la cambie o marque el render`() {
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "+502 1234 5678"))
+        habilitarRenders(4)
+        modelo.imagenRender = renderPng()
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))
+        // Sin foto, la página queda como antes.
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(choices = mapOf("techo" to "dos_aguas")))
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "A")
+        renders.procesar()
+        assertFalse(paginaAsesor(s.session).contains("class=\"foto\""), paginaAsesor(s.session))
+
+        // Con foto, el render sale sobre ella y la página la muestra para compararlos.
+        planner.subirFoto(llave, ORIGEN, ip, s.session, PlannerPhotoIn(fotoPng(), "patio.png"))
+        val patio = sesiones.sesion(s.session, canal)!!.photoMediaId!!
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(from = "A", choices = mapOf("cubierta" to "teja")))
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "B")
+        renders.procesar()
+        val pagina = paginaAsesor(s.session)
+        assertTrue(pagina.contains("<h2>Foto del espacio del cliente</h2>"), pagina)
+        assertTrue(pagina.contains("<img src=\"https://agentes.prueba/v1/planner/$llave/media/$patio\""), pagina)
+        // Vive lo que el render: el asesor no se queda con el render sin la foto.
+        val renderB = { sesiones.opciones(s.session).single { it.letter == "B" }.renderMediaId!! }
+        assertEquals("igual", consultarTexto(
+            "SELECT CASE WHEN f.expires_at = r.expires_at THEN 'igual' ELSE 'distinto' END FROM web_media f, web_media r " +
+                "WHERE f.id = '$patio' AND r.id = '${renderB()}'",
+        ))
+
+        // Cambia la foto: la página de B sigue con la suya, no con la nueva.
+        planner.subirFoto(llave, ORIGEN, ip, s.session, PlannerPhotoIn(fotoPng(), "frente.png"))
+        val frente = sesiones.sesion(s.session, canal)!!.photoMediaId!!
+        assertTrue(paginaAsesor(s.session).contains("/media/$patio\""))
+        assertFalse(paginaAsesor(s.session).contains(frente))
+
+        // Marca el render de B y sale C: su render parte del de B y la foto sigue siendo la del patio.
+        planner.guardarMarcas(llave, ORIGEN, ip, s.session, PlannerMarksIn(
+            PlannerService.ruta(llave, renderB()), listOf(PlannerMarkIn(listOf(listOf(0.5, 0.2)), "la cubierta en madera")),
+        ))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(from = "B", requests = listOf("cubierta en madera")))
+        planner.pedirRender(llave, ORIGEN, ip, s.session, "C")
+        renders.procesar()
+        assertEquals(renderB(), consultarTexto("SELECT base_media_id FROM render_jobs ORDER BY id DESC LIMIT 1"), "C parte del render de B")
+        val deC = paginaAsesor(s.session)
+        assertTrue(deC.contains("<p class=\"op\">Opción C"), deC)
+        assertTrue(deC.contains("/media/$patio\""), deC)
+        assertFalse(deC.contains("/media/${renderB()}\" alt=\"Foto"), "el render de B no pasa por la foto del cliente")
+    }
+
+    @Test
     fun `las marcas de la foto valen para cada render sobre ella, se validan y se pueden quitar`() {
         habilitarRenders(3)
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "pergola"))

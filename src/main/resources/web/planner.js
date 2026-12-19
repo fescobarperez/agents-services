@@ -511,6 +511,8 @@
     '.tray img{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none}',
     '.tray b{display:block;font-size:14px}.tray small{color:var(--muted);font-size:13px}',
     '.tray .x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:18px;padding:4px 6px}',
+    '.tray .ver{display:flex;gap:12px;align-items:center;flex:1;min-width:0;background:none;border:0;padding:0;color:inherit;text-align:left;cursor:zoom-in}',
+    '.tray .ver:hover b{color:var(--c)}.photo img.ver{cursor:zoom-in}',
     '.alts{display:flex;flex-wrap:wrap;gap:8px}',
     '.chip.sug{border-color:#d6b866;background:#fff8e6;color:#5b4512}.chip.sug:hover:not(:disabled){border-color:#b8953c}',
     '.first{align-self:flex-start;border:0;border-radius:999px;background:var(--c);color:var(--on);font-weight:700;padding:12px 22px}',
@@ -1319,14 +1321,20 @@
       ui.tray.textContent = '';
       ui.tray.className = 'tray' + (estado.photo ? ' on' : '');
       if (!estado.photo) return;
+      // Clic en la miniatura (o en su texto): la foto completa en el visor, como el render.
+      var ver = el('button', 'ver');
+      ver.type = 'button';
+      ver.title = T.viewFull;
       var mini = el('img');
       mini.src = url(estado.photo.url);
-      mini.alt = '';
-      ui.tray.appendChild(mini);
+      mini.alt = T.photo;
+      ver.appendChild(mini);
       var dice = el('span');
       dice.appendChild(el('b', null, T.photo));
       dice.appendChild(el('small', null, pistaFoto()));
-      ui.tray.appendChild(dice);
+      ver.appendChild(dice);
+      ver.addEventListener('click', function () { abrirVisor(mini.src, T.photo, ver); });
+      ui.tray.appendChild(ver);
       var quitar = boton('x', '×', function () { if (!ocupado) quitarFoto(); });
       quitar.setAttribute('aria-label', T.photoRemove);
       quitar.disabled = ocupado;
@@ -1341,7 +1349,11 @@
     if (estado.photo) {
       var img = el('img');
       img.src = url(estado.photo.url);
-      img.alt = '';
+      img.alt = T.photo;
+      // La miniatura abre la foto en el visor; el resto de la caja sigue sirviendo para cambiarla.
+      img.className = 'ver';
+      img.title = T.viewFull;
+      img.addEventListener('click', function (e) { e.stopPropagation(); abrirVisor(img.src, T.photo, caja); });
       caja.appendChild(img);
       var txt = el('span');
       txt.appendChild(el('b', null, estado.photo.name || T.photo));
