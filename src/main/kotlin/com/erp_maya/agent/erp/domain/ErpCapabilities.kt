@@ -34,11 +34,16 @@ data class ErpCapabilities(
         r == null || r.anyOf.isEmpty() || allPermissions || r.anyOf.any { it in permissions }
 
     /**
-     * Si el ERP la dejaría pasar. Los permisos solo cuentan en «aplicar»: en
-     * «auditar» el ERP la deja pasar y la anota, y TINO no se adelanta.
+     * Si se le ofrece. El plan cuenta siempre. Con una persona, el permiso
+     * solo cuenta en «aplicar»: en «auditar» el ERP la deja pasar y la anota,
+     * y TINO no se adelanta. Con el asistente cuenta siempre: al otro lado hay
+     * un cliente, y lo que su rol no incluye (ventas del día, contabilidad) no
+     * se le ofrece aunque la empresa siga en «auditar».
      */
     fun permite(r: ToolRequirement?): Boolean =
-        tieneModulo(r) && (!permissionsMode.equals(MODO_APLICAR, ignoreCase = true) || tienePermiso(r))
+        tieneModulo(r) && (!exigePermisos() || tienePermiso(r))
+
+    private fun exigePermisos(): Boolean = esAsistente() || permissionsMode.equals(MODO_APLICAR, ignoreCase = true)
 
     companion object {
         const val KIND_ASISTENTE = "service"

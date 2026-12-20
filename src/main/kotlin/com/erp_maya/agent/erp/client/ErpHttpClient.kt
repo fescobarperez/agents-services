@@ -381,6 +381,12 @@ open class ErpHttpClient(
         // CapabilitiesController del ERP; un ERP anterior responde 404 → null (no se filtra).
         uno(HttpRequest.GET<Any>("/api/auth/capabilities"), tenantId, SIN_CONVERSACION, ErpCapabilities::class.java)
 
+    override fun leer(tenantId: Long, conversationId: Long, ruta: String, consulta: Map<String, String>): String? {
+        require(ruta.startsWith("/api/")) { "Ruta de lectura fuera de la API: $ruta" }
+        val uri = consulta.entries.fold(UriBuilder.of(ruta)) { b, (k, v) -> b.queryParam(k, v) }.build().toString()
+        return uno(HttpRequest.GET<Any>(uri), tenantId, conversationId, String::class.java)
+    }
+
     // ── borrador de cotizacion (validado contra QuoteController/ClientController) ──
 
     /**

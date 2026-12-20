@@ -122,6 +122,15 @@ interface ErpClient {
      */
     fun capabilities(tenantId: Long): ErpCapabilities? = null
 
+    /**
+     * GET de solo lectura para las lecturas de todos los modulos
+     * (`com.erp_maya.agent.lectura`): el cuerpo JSON tal cual, o null si el
+     * ERP responde 404. Pasa por los mismos filtros del ERP que cualquier
+     * otra llamada; un 403 llega como [com.erp_maya.agent.erp.domain.ErpForbiddenException].
+     */
+    fun leer(tenantId: Long, conversationId: Long, ruta: String, consulta: Map<String, String>): String? =
+        throw ErpException("Este cliente del ERP no hace lecturas")
+
     // ── Borrador de cotizacion (asistente) ──────────────────────────────────
     // Con cuerpo por defecto para que los dobles de prueba existentes sigan
     // compilando; la implementacion real esta en ErpHttpClient.

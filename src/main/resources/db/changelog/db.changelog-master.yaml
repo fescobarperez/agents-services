@@ -64,3 +64,5 @@ databaseChangeLog:
       file: db/changelog/changes/29-planificador-marcas.yaml
   - include:
       file: db/changelog/changes/30-herramientas-por-canal.yaml
+  - include:
+      file: db/changelog/changes/31-lecturas-internas-con-clientes.yaml

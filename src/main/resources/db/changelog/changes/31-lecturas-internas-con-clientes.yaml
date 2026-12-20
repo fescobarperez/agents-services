@@ -1,0 +1,48 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Las lecturas de todos los módulos (fase 2) son para el personal.
+  #
+  # Con clientes, el rol «Asistente TINO» ya deja fuera las que piden un
+  # permiso que no tiene (ventas, caja, contabilidad…), pero el ERP deja leer
+  # a cualquiera el dashboard, el inventario y los proveedores, y las cuentas
+  # por cobrar a quien ve clientes. Por eso los canales con clientes (WhatsApp,
+  # chat de la página web y planificador) no ofrecen ninguna lectura interna,
+  # aunque el tipo de agente las conceda.
+  #
+  # El chat del ERP y el WhatsApp del personal no cambian. Las sucursales
+  # (nombre y dirección) se siguen ofreciendo. Como todo en channel_excluded_tools,
+  # se cambia por canal en la consola («Por canal»).
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 310-lecturas-internas-con-clientes
+      author: stackline
+      comment: Los canales con clientes no ofrecen las lecturas internas de la fase 2.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO channel_excluded_tools (channel_id, tenant_id, audience, tool_pattern)
+              SELECT DISTINCT ca.channel_id, ca.tenant_id, ca.audience, t.tool
+              FROM channel_agents ca JOIN channels c ON c.id = ca.channel_id
+              CROSS JOIN (VALUES
+                ('tablero.*'), ('ventas.*'), ('caja.*'), ('devoluciones.*'),
+                ('inventario.*'), ('transferencias.*'), ('conteos.*'), ('proveedores.*'),
+                ('compras.ordenes'), ('compras.facturas'), ('cxp.*'),
+                ('proyectos.*'), ('promociones.*'), ('cxc.*'), ('fidelizacion.*'),
+                ('contabilidad.*'), ('bancos.*'), ('presupuestos.*'), ('activos.*'),
+                ('auditoria.*')
+              ) AS t(tool)
+              WHERE ca.audience = 'cliente'
+                AND (c.kind IN ('whatsapp', 'web', 'planner')
+                     OR c.account_ref LIKE 'wa:%' OR c.account_ref LIKE 'web:%' OR c.account_ref LIKE 'planner:%')
+              ON CONFLICT DO NOTHING;
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM channel_excluded_tools
+              WHERE tool_pattern IN (
+                'tablero.*', 'ventas.*', 'caja.*', 'devoluciones.*',
+                'inventario.*', 'transferencias.*', 'conteos.*', 'proveedores.*',
+                'compras.ordenes', 'compras.facturas', 'cxp.*',
+                'proyectos.*', 'promociones.*', 'cxc.*', 'fidelizacion.*',
+                'contabilidad.*', 'bancos.*', 'presupuestos.*', 'activos.*',
+                'auditoria.*');

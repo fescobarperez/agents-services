@@ -2,6 +2,7 @@ package com.erp_maya.agent.tools.service
 
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.context.domain.ToolMode
+import com.erp_maya.agent.lectura.Lecturas
 import com.erp_maya.agent.tools.domain.ToolDefinition
 import com.erp_maya.agent.model.domain.ToolSchema
 import com.erp_maya.agent.model.domain.ToolSchemaParam
@@ -28,7 +29,8 @@ class ToolCatalog @Inject constructor(
 
     constructor() : this(null)
 
-    private val todas: List<ToolDefinition> = definiciones().map { it.copy(requires = requisitoDe(it.name)) }
+    private val todas: List<ToolDefinition> =
+        (definiciones() + Lecturas.TODAS.map { it.definicion() }).map { it.copy(requires = requisitoDe(it.name)) }
 
     private fun definiciones(): List<ToolDefinition> = listOf(
         ToolDefinition(
@@ -747,7 +749,9 @@ class ToolCatalog @Inject constructor(
         )
 
         internal fun requisitoDe(nombre: String): ToolRequirement? =
-            REQUISITOS[nombre] ?: REQUISITOS.entries
+            // Cada lectura de la fase 2 declara el suyo; ningun comodin lo pisa.
+            if (Lecturas.es(nombre)) Lecturas.porNombre(nombre)?.requisito
+            else REQUISITOS[nombre] ?: REQUISITOS.entries
                 .filter { it.key.endsWith(".*") && nombre.startsWith(it.key.dropLast(1)) }
                 .maxByOrNull { it.key.length }?.value
     }

@@ -7,6 +7,8 @@ import com.erp_maya.agent.erp.domain.LeadWrite
 import com.erp_maya.agent.erp.domain.ProductSummary
 import com.erp_maya.agent.erp.domain.QuoteLineRequest
 import com.erp_maya.agent.insumo.InsumoTools
+import com.erp_maya.agent.lectura.LecturaTools
+import com.erp_maya.agent.lectura.Lecturas
 import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.playbook.service.PlaybookService
 import com.erp_maya.agent.tools.domain.ToolCall
@@ -29,6 +31,7 @@ open class ToolExecutor(
     private val gate: WriteGate,
     private val playbooks: PlaybookService,
     private val insumos: InsumoTools,
+    private val lecturas: LecturaTools,
 ) {
 
     open fun execute(
@@ -69,6 +72,8 @@ open class ToolExecutor(
         val t = contexto.tenantId
         // Consultas de inventario para el personal (solo lectura).
         if (call.name.startsWith(InsumoTools.PREFIJO)) return insumos.ejecutar(t, conversationId, call)
+        // Lecturas de todos los modulos (fase 2): GET del ERP recortado.
+        if (Lecturas.es(call.name)) return lecturas.ejecutar(t, conversationId, call)
         return when (call.name) {
             "productos.search" -> {
                 val encontrados = conExistencias(
