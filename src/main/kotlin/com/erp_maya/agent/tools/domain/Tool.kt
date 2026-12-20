@@ -20,6 +20,22 @@ data class ToolDefinition(
     val parameters: List<ToolParameter> = emptyList(),
     /** Solo en las de escritura: como se previsualiza y que monto la mide (ver [WriteSpec]). */
     @Nullable val write: WriteSpec? = null,
+    /** Lo que el ERP le exige a quien la usa (ver [ToolRequirement]); null = nada. */
+    @Nullable val requires: ToolRequirement? = null,
+)
+
+/**
+ * Lo que el ERP le pide a quien usa una herramienta: el modulo del plan (si
+ * sus rutas lo exigen) y los permisos del rol que bastan, cualquiera de la
+ * lista. Es el espejo de las reglas del ERP (`ModuleCatalog` y
+ * `PermissionCatalog`): sirve para no ofrecerle al modelo lo que el ERP
+ * negaria. Si alguna vez no coinciden, manda el ERP, que responde 403 con un
+ * mensaje claro.
+ */
+@Serdeable
+data class ToolRequirement(
+    @Nullable val module: String? = null,
+    val anyOf: List<String> = emptyList(),
 )
 
 /**

@@ -14,6 +14,8 @@ import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.prompt.domain.SessionState
 import com.erp_maya.agent.quote.QuoteChecklist
 import com.erp_maya.agent.tools.service.ToolCatalog
+import io.micronaut.core.annotation.Nullable
+import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
 /**
@@ -29,7 +31,12 @@ import jakarta.inject.Singleton
  * el prefijo entre turnos.
  */
 @Singleton
-class PromptBuilder {
+class PromptBuilder @Inject constructor(
+    /** Para listar solo lo que este turno puede usar; null (pruebas) = lo concedido al agente. */
+    @param:Nullable private val catalogo: ToolCatalog?,
+) {
+
+    constructor() : this(null)
 
     fun build(
         contexto: ExecutionContext,
@@ -442,18 +449,23 @@ class PromptBuilder {
     }
 
     private fun herramientas(contexto: ExecutionContext): String? {
-        val visibles = contexto.tools.filter {
-            (it.pattern !in ToolCatalog.SOLO_WHATSAPP || ToolCatalog.conStickers(contexto)) &&
-                (it.pattern !in ToolCatalog.CON_CLIENTE || ToolCatalog.conCliente(contexto))
+        // Lo que se ofrece de verdad en este turno: concedido al agente, que el
+        // canal no quita y que el ERP dejaria usar (ToolCatalog.availableFor).
+        val disponibles = catalogo?.availableFor(contexto)?.map { it.name }?.toSet()
+        val visibles = contexto.tools.filter { g ->
+            if (disponibles != null) disponibles.any { g.matches(it) }
+            else g.pattern.endsWith(".*") || contexto.toolFor(g.pattern) != null
         }
-        if (visibles.isEmpty()) return null
+        val retenidas = catalogo?.withheldFor(contexto) ?: ToolCatalog.Retenidas()
+        if (visibles.isEmpty() && retenidas.vacia()) return null
         val listado = visibles.joinToString("\n") { t ->
             val tope = t.maxAmount?.let { " (tope $it)" } ?: ""
             "- ${t.pattern} [${t.mode.name.lowercase()}]$tope"
         }
         // Tino decide cuando mandar sticker, pero sin una guia en el prompt
         // la descripcion de la herramienta sola se pierde entre las demas.
-        val stickers = if (contexto.toolFor(ToolCatalog.STICKER) != null && ToolCatalog.conStickers(contexto)) {
+        val conSticker = disponibles?.contains(ToolCatalog.STICKER) ?: (contexto.toolFor(ToolCatalog.STICKER) != null)
+        val stickers = if (conSticker) {
             "\nStickers (tino.sticker, como maximo uno por respuesta y nunca en mensajes seguidos):\n" +
                 "- 'saludo' cuando el cliente saluda o inicia/retoma la conversacion.\n" +
                 "- 'listo' cuando envias la cotizacion (cotizacion.enviar) o el cliente la aprueba.\n" +
@@ -461,7 +473,29 @@ class PromptBuilder {
                 "Llamalo junto con las demas herramientas del turno; no lo menciones en el texto."
         } else ""
         return "Herramientas disponibles:\n$listado\n" +
-            "Antes de cualquier operacion de escritura muestra un resumen y espera confirmacion explicita." + stickers
+            "Antes de cualquier operacion de escritura muestra un resumen y espera confirmacion explicita." +
+            noDisponibles(retenidas) + stickers
+    }
+
+    /**
+     * Lo concedido que el ERP no dejaria usar ahora. Sin esto, si se lo piden,
+     * el modelo no sabria por que no puede y lo intentaria por otro camino.
+     */
+    private fun noDisponibles(r: ToolCatalog.Retenidas): String = buildString {
+        val siTeLoPiden = if (r.asistente) "dile al cliente que un asesor lo atendera" else null
+        if (r.sinModulo.isNotEmpty()) {
+            append("\nNo disponibles porque el plan de la empresa no incluye el modulo: ")
+            append(r.sinModulo.joinToString(", ")).append(". Si te lo piden, ")
+            append(siTeLoPiden ?: "explica que el plan de su empresa no lo incluye y que el administrador puede pedirlo a Stackline")
+            append('.')
+        }
+        if (r.sinPermiso.isNotEmpty()) {
+            append("\nNo disponibles porque ")
+            append(if (r.asistente) "la empresa no se los permite al asistente: " else "el rol de esta persona no lo permite: ")
+            append(r.sinPermiso.joinToString(", ")).append(". Si te lo piden, ")
+            append(siTeLoPiden ?: "explica que su rol no lo permite y que se lo pida al administrador de su empresa")
+            append('.')
+        }
     }
 
     companion object {

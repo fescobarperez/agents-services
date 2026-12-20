@@ -6,7 +6,10 @@ import com.erp_maya.agent.tools.domain.ToolDefinition
 import com.erp_maya.agent.model.domain.ToolSchema
 import com.erp_maya.agent.model.domain.ToolSchemaParam
 import com.erp_maya.agent.tools.domain.ToolParameter
+import com.erp_maya.agent.tools.domain.ToolRequirement
 import com.erp_maya.agent.tools.domain.WriteSpec
+import io.micronaut.core.annotation.Nullable
+import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
 /**
@@ -18,9 +21,16 @@ import jakarta.inject.Singleton
  * `ai_agent_tools`.
  */
 @Singleton
-class ToolCatalog {
+class ToolCatalog @Inject constructor(
+    /** Lo que puede quien opera el turno según el ERP; null (pruebas) = no se filtra por el ERP. */
+    @param:Nullable private val capacidades: CapacidadesErp?,
+) {
 
-    private val todas: List<ToolDefinition> = listOf(
+    constructor() : this(null)
+
+    private val todas: List<ToolDefinition> = definiciones().map { it.copy(requires = requisitoDe(it.name)) }
+
+    private fun definiciones(): List<ToolDefinition> = listOf(
         ToolDefinition(
             name = "productos.search",
             mode = ToolMode.READ,
@@ -649,35 +659,96 @@ class ToolCatalog {
         }
 
     /**
-     * Las que este agente tiene concedidas segun `ai_agent_tools`, menos las
-     * que solo existen en WhatsApp (stickers, enviar el PDF al cliente).
+     * Las que se le ofrecen al modelo en este turno: concedidas al agente (el
+     * tipo, menos lo que quita la empresa y lo que quita el canal en la
+     * consola) y que el ERP dejaría usar a quien opera el turno (el módulo en
+     * el plan y, si la empresa ya aplica permisos, el permiso del rol).
      */
-    fun availableFor(contexto: ExecutionContext): List<ToolDefinition> =
-        todas.filter {
-            contexto.toolFor(it.name) != null &&
-                (it.name !in SOLO_WHATSAPP || conStickers(contexto)) &&
-                (it.name !in CON_CLIENTE || conCliente(contexto))
-        }
+    fun availableFor(contexto: ExecutionContext): List<ToolDefinition> {
+        val puede = capacidades?.actuales(contexto.tenantId)
+        return todas.filter { contexto.toolFor(it.name) != null && (puede == null || puede.permite(it.requires)) }
+    }
+
+    /**
+     * Las concedidas que el ERP no dejaría usar en este turno, con el motivo,
+     * para que el modelo sepa explicarlo si se las piden.
+     */
+    fun withheldFor(contexto: ExecutionContext): Retenidas {
+        val puede = capacidades?.actuales(contexto.tenantId) ?: return Retenidas()
+        val concedidas = todas.filter { contexto.toolFor(it.name) != null && !puede.permite(it.requires) }
+        val (plan, permiso) = concedidas.partition { !puede.tieneModulo(it.requires) }
+        return Retenidas(plan.map { it.name }, permiso.map { it.name }, puede.esAsistente())
+    }
+
+    /** Lo que no se ofrece: por el plan de la empresa o por el rol de quien opera. */
+    data class Retenidas(
+        val sinModulo: List<String> = emptyList(),
+        val sinPermiso: List<String> = emptyList(),
+        /** Quien opera es el asistente con clientes, no una persona de la empresa. */
+        val asistente: Boolean = false,
+    ) {
+        fun vacia(): Boolean = sinModulo.isEmpty() && sinPermiso.isEmpty()
+    }
 
     companion object {
         const val STICKER = "tino.sticker"
         const val CONTACTO = "contacto.registrar"
         const val ENVIAR = "cotizacion.enviar"
-
-        /** Herramientas que solo tienen sentido con un cliente al otro lado del chat (WhatsApp o web). */
         const val RENDER = "cotizacion.render"
         const val APROBAR_DISENO = "cotizacion.aprobar_diseno"
-        val CON_CLIENTE = setOf(ENVIAR, RENDER, APROBAR_DISENO)
-
-        /** Los stickers solo existen en WhatsApp. */
-        val SOLO_WHATSAPP = setOf(STICKER)
         val MOMENTOS_STICKER = listOf("saludo", "listo", "buscando")
 
-        fun conStickers(contexto: ExecutionContext): Boolean =
-            contexto.channel.kind.equals("whatsapp", ignoreCase = true) || contexto.channel.accountRef.startsWith("wa:")
+        // ── Lo que exige el ERP (espejo de ModuleCatalog y PermissionCatalog) ──
 
-        /** Un cliente final al otro lado: WhatsApp o el chat de la pagina web. */
-        fun conCliente(contexto: ExecutionContext): Boolean =
-            conStickers(contexto) || contexto.channel.kind.equals("web", ignoreCase = true) || contexto.channel.accountRef.startsWith("web:")
+        private fun req(module: String?, vararg anyOf: String) = ToolRequirement(module, anyOf.toList())
+
+        /** GET /api/clients…: los datos de clientes los lee cualquier pantalla que los usa. */
+        private val VER_CLIENTES = req(
+            null, "clients|ver", "pos|ver", "billing|ver", "returns|ver", "quotes|ver", "projects|ver",
+            "cxc|ver", "loyalty|ver", "reports|ver", "patients|ver", "agenda|ver", "salud_billing|ver",
+        )
+        private val VER_COTIZACIONES = req("quotes", "quotes|ver", "projects|ver", "clients|ver", "reports|ver")
+        private val CREAR_COTIZACIONES = req("quotes", "quotes|crear", "projects|crear")
+        private val EDITAR_COTIZACIONES = req("quotes", "quotes|editar")
+        private val VER_AGENDA = req("salud", "agenda|ver")
+        private val VER_COMPRAS = req("purchases", "purchases|ver", "cxp|ver")
+
+        /**
+         * Por herramienta, o por familia con `prefijo.*`; lo exacto manda.
+         * Las que no aparecen solo leen catálogo, existencias o datos de la
+         * empresa, que cualquier usuario puede ver, o no tocan el ERP.
+         */
+        private val REQUISITOS: Map<String, ToolRequirement> = mapOf(
+            "clientes.find" to VER_CLIENTES,
+            "clientes.buscar" to VER_CLIENTES,
+            CONTACTO to req(null, "clients|crear"),
+            // El borrador de cotización termina creando la cotización en el ERP.
+            "cotizacion.*" to CREAR_COTIZACIONES,
+            "cotizacion.listar" to VER_COTIZACIONES,
+            "cotizacion.consultar" to VER_COTIZACIONES,
+            "cotizacion.solicitudes" to VER_COTIZACIONES,
+            "cotizacion.reabrir" to EDITAR_COTIZACIONES,
+            "cotizacion.solicitar_cambio" to EDITAR_COTIZACIONES,
+            "cotizacion.aprobar" to EDITAR_COTIZACIONES,
+            "cotizacion.rechazar" to EDITAR_COTIZACIONES,
+            "cotizacion.motivo_rechazo" to EDITAR_COTIZACIONES,
+            "cotizaciones.preview" to VER_COTIZACIONES,
+            "cotizaciones.issue" to CREAR_COTIZACIONES,
+            "citas.*" to VER_AGENDA,
+            "citas.agendar" to req("salud", "agenda|crear"),
+            "citas.reprogramar" to req("salud", "agenda|editar"),
+            "citas.cancelar" to req("salud", "agenda|editar"),
+            "citas.confirmar" to req("salud", "agenda|editar"),
+            "insumos.consumo_preview" to req("salud", "salud_supplies|crear"),
+            "insumos.consumo" to req("salud", "salud_supplies|crear"),
+            "compras.*" to VER_COMPRAS,
+            "compras.registrar" to req("purchases", "purchases|crear"),
+            "planificador.opcion" to VER_COTIZACIONES,
+        )
+
+        internal fun requisitoDe(nombre: String): ToolRequirement? =
+            REQUISITOS[nombre] ?: REQUISITOS.entries
+                .filter { it.key.endsWith(".*") && nombre.startsWith(it.key.dropLast(1)) }
+                .maxByOrNull { it.key.length }?.value
     }
 }

@@ -38,6 +38,7 @@ import com.erp_maya.agent.erp.domain.QuoteLineRequest
 import com.erp_maya.agent.erp.domain.QuotePreview
 import com.erp_maya.agent.erp.domain.StockInfo
 import com.erp_maya.agent.erp.domain.ErpForbiddenException
+import com.erp_maya.agent.erp.domain.ErpCapabilities
 import com.erp_maya.agent.erp.domain.ErpBatchItem
 import com.erp_maya.agent.erp.domain.ErpBatchPreview
 import com.erp_maya.agent.erp.domain.ErpBatchRequest
@@ -179,7 +180,11 @@ data class ActorBody(val actor: String)
 
 /** El cuerpo de error del ERP (ApiError). */
 @Serdeable
-data class ErpApiError(@Nullable val message: String? = null)
+data class ErpApiError(
+    @Nullable val message: String? = null,
+    /** En los 403: PERMISSION_DENIED, PERMISSION_UNMAPPED o MODULE_NOT_ENABLED. */
+    @Nullable val code: String? = null,
+)
 
 /** POST /api/quotes/{id}/notes (QuoteDtos.NoteRequest del ERP). */
 @Serdeable
@@ -371,6 +376,10 @@ open class ErpHttpClient(
     override fun aiLimit(tenantId: Long, conversationId: Long): AiLimit? =
         // AiLimitController del ERP: lo que el plan de la empresa permite por mes.
         uno(HttpRequest.GET<Any>("/api/company/ai-limit"), tenantId, conversationId, AiLimit::class.java)
+
+    override fun capabilities(tenantId: Long): ErpCapabilities? =
+        // CapabilitiesController del ERP; un ERP anterior responde 404 → null (no se filtra).
+        uno(HttpRequest.GET<Any>("/api/auth/capabilities"), tenantId, SIN_CONVERSACION, ErpCapabilities::class.java)
 
     // ── borrador de cotizacion (validado contra QuoteController/ClientController) ──
 
@@ -747,15 +756,12 @@ open class ErpHttpClient(
         } catch (e: HttpClientResponseException) {
             when (e.status) {
                 HttpStatus.NOT_FOUND -> null
-                HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN -> if (ErpUserToken.get() != null) {
-                    // Con el token del usuario no hay nada que renovar: vencio
-                    // su sesion o no tiene permiso para esto.
-                    if (e.status == HttpStatus.FORBIDDEN) {
-                        throw ErpForbiddenException("El usuario no tiene permiso para ${req.path}", e)
-                    }
+                // Sin permiso o sin el modulo en el plan: el mensaje del ERP ya
+                // dice que falta; el modelo lo recibe para explicarlo, no para reintentar.
+                HttpStatus.FORBIDDEN -> throw prohibido(e, req.path, ErpUserToken.get() != null)
+                HttpStatus.UNAUTHORIZED -> if (ErpUserToken.get() != null) {
+                    // Con el token del usuario no hay nada que renovar: vencio su sesion.
                     throw ErpException("La sesion del usuario en el ERP vencio", e)
-                } else if (e.status == HttpStatus.FORBIDDEN) {
-                    throw ErpForbiddenException("El servicio no tiene permiso para ${req.path}", e)
                 } else {
                     // Un 401 casi siempre es el token vencido antes de tiempo.
                     // Se descarta y se reintenta UNA vez; si vuelve a fallar es
@@ -790,7 +796,15 @@ open class ErpHttpClient(
         }
     }
 
+    private fun prohibido(e: HttpClientResponseException, ruta: String, conUsuario: Boolean): ErpForbiddenException {
+        val cuerpo = runCatching { e.response.getBody(ErpApiError::class.java).orElse(null) }.getOrNull()
+        log.info("el ERP nego {} ({}, {}): {}", ruta, cuerpo?.code ?: "403", if (conUsuario) "usuario" else "asistente", cuerpo?.message)
+        return ErpForbiddenException(mensajeProhibido(cuerpo?.code, cuerpo?.message, conUsuario), e, cuerpo?.code)
+    }
+
     companion object {
+        /** Llamadas que no son de una conversacion (las capacidades del turno). */
+        const val SIN_CONVERSACION = 0L
         const val CABECERA_TENANT = "X-Tenant-Id"
         const val CABECERA_CONVERSACION = "X-Conversation-Id"
         const val CABECERA_IDEMPOTENCIA = "Idempotency-Key"
@@ -801,5 +815,27 @@ open class ErpHttpClient(
         const val SALUD = "/api/salud"
         private val PDF = MediaType("application/pdf")
         private val log = LoggerFactory.getLogger(ErpHttpClient::class.java)
+
+        const val MODULO_NO_INCLUIDO = "MODULE_NOT_ENABLED"
+
+        /**
+         * Lo que el modelo recibe cuando el ERP responde 403. Con usuario, el
+         * mensaje del ERP ya le habla a esa persona («No tienes permiso para…
+         * Pídeselo al administrador»). Con el asistente al otro lado hay un
+         * cliente: no le toca pedir permisos, sino que lo atienda un asesor.
+         */
+        fun mensajeProhibido(code: String?, mensaje: String?, conUsuario: Boolean): String {
+            val plan = code == MODULO_NO_INCLUIDO
+            if (conUsuario) {
+                val delErp = mensaje?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: if (plan) "El plan de tu empresa no incluye este modulo." else "Tu rol no tiene permiso para esto."
+                return "$delErp No lo reintentes ni busques otra forma: explicaselo asi."
+            }
+            return if (plan) {
+                "El plan de la empresa no incluye esta funcion. No lo reintentes: dile al cliente que un asesor lo atendera."
+            } else {
+                "La empresa no le dio permiso al asistente para esto. No lo reintentes: dile al cliente que un asesor lo atendera."
+            }
+        }
     }
 }

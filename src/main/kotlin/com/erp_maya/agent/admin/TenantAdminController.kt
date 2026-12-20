@@ -83,6 +83,18 @@ open class TenantAdminController(
         return service.setStaffAgent(tenantId, channelId, body)
     }
 
+    /** Lo que el canal no ofrece: `{ audience: cliente|personal, tools: [...] }`. */
+    @Put("/channels/{channelId}/excluded-tools", consumes = [MediaType.APPLICATION_JSON])
+    open fun excludedTools(
+        @Header(API_KEY) apiKey: String?,
+        @PathVariable tenantId: Long,
+        @PathVariable channelId: Long,
+        @Body body: Map<String, Any?>,
+    ): TenantAiView {
+        guard.autorizar(apiKey)
+        return service.setExcludedTools(tenantId, channelId, body)
+    }
+
     @Post("/whatsapp-channels/{channelId}/disconnect")
     open fun disconnectWhatsApp(@Header(API_KEY) apiKey: String?, @PathVariable tenantId: Long, @PathVariable channelId: Long): TenantAiView {
         guard.autorizar(apiKey)

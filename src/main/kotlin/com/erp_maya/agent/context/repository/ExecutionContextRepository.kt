@@ -59,12 +59,26 @@ open class ExecutionContextRepository(
             val ta = c.tenantAgent
             c.copy(
                 tools = porAgente[c.agent.id].orEmpty(),
+                excludedTools = excluidas(c.channel.id, c.tenantId, audiencia),
                 // Con tools_override la empresa conserva solo las suyas; el
                 // techo (modo, tope, auto-aprobacion) sigue siendo el del tipo.
                 tenantAgent = ta?.let { if (it.allowedTools != null) it.copy(allowedTools = herramientasEmpresa(it.id)) else it },
             )
         }
     }
+
+    /** Lo que el canal no ofrece a esa empresa y audiencia (consola). */
+    @ReadOnly
+    open fun excluidas(channelId: Long, tenantId: Long, audiencia: String): List<String> =
+        jdbc.prepareStatement(SQL_EXCLUDED_TOOLS) { stmt ->
+            stmt.setLong(1, channelId)
+            stmt.setLong(2, tenantId)
+            stmt.setString(3, audiencia)
+            val rs = stmt.executeQuery()
+            val filas = mutableListOf<String>()
+            while (rs.next()) filas += rs.getString(1)
+            filas
+        }
 
     @ReadOnly
     open fun herramientasEmpresa(tenantAgentId: Long): List<String> =
@@ -249,6 +263,11 @@ open class ExecutionContextRepository(
             WHERE c.account_ref = ? AND c.is_active
               AND (ca.tenant_agent_id IS NULL OR (ta.is_active AND ta.archived_at IS NULL))
             ORDER BY ca.priority DESC, ca.valid_from DESC
+        """
+
+        const val SQL_EXCLUDED_TOOLS = """
+            SELECT tool_pattern FROM channel_excluded_tools
+            WHERE channel_id = ? AND tenant_id = ? AND audience = ? ORDER BY tool_pattern
         """
 
         const val SQL_TENANT_TOOLS = """

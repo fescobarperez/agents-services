@@ -123,8 +123,7 @@ open class ToolExecutor(
             interest = call.stringArg("interes")?.trim()?.take(80),
             message = call.stringArg("mensaje")?.trim()?.take(1000),
             wantsDemo = esVerdadero(call.arguments["demo"]),
-            // Los canales de WhatsApp se reconocen tambien por la cuenta (wa:…).
-            source = if (ToolCatalog.conStickers(contexto)) "tino_whatsapp" else origenProspecto(contexto.channel.kind),
+            source = origenProspecto(contexto.channel.kind),
             sourceRef = "conv:$conversationId",
         )
     }

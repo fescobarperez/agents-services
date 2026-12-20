@@ -12,6 +12,7 @@ import com.erp_maya.agent.channel.whatsapp.client.WhatsAppCloudClient
 import com.erp_maya.agent.channel.whatsapp.client.WhatsAppNumeroException
 import com.erp_maya.agent.context.domain.Capabilities
 import com.erp_maya.agent.playbook.service.PlaybookService
+import com.erp_maya.agent.tools.service.ToolCatalog
 import io.micronaut.context.annotation.Value
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.transaction.annotation.Transactional
@@ -37,6 +38,7 @@ open class TenantAdminService(
     private val json: ObjectMapper,
     private val whatsapp: WhatsAppCloudClient,
     private val erp: ErpClient,
+    private val catalogo: ToolCatalog,
     @param:Value("\${web.public-url:}") private val publicUrl: String,
 ) {
 
@@ -52,7 +54,14 @@ open class TenantAdminService(
         val canales = repo.channels(tenantId)
         val herramientasTipo = admin.tools()
         val agentes = repo.agents(tenantId).map { a -> vista(a, herramientasTipo[a.agentId].orEmpty(), canales) }
-        val vistas = canales.map { ChannelView(it.id, it.kind, it.accountRef, it.tenantAgentId, it.name, it.staffTenantAgentId) }
+        val excluidas = repo.excludedTools(tenantId)
+        val vistas = canales.map {
+            ChannelView(
+                it.id, it.kind, it.accountRef, it.tenantAgentId, it.name, it.staffTenantAgentId,
+                excludedTools = excluidas[it.id to TenantAdminRepository.AUDIENCIA_CLIENTE].orEmpty(),
+                staffExcludedTools = excluidas[it.id to TenantAdminRepository.AUDIENCIA_PERSONAL].orEmpty(),
+            )
+        }
         val conErp = if (canales.none { it.accountRef == TenantAdminRepository.erpRef(tenantId) }) {
             // El del ERP siempre se ofrece; se crea al asignarlo.
             vistas + ChannelView(null, "erp", TenantAdminRepository.erpRef(tenantId), null)
@@ -147,6 +156,24 @@ open class TenantAdminService(
         agente?.let { repo.assign(canal.id, tenantId, it.agentId, it.id, TenantAdminRepository.AUDIENCIA_PERSONAL) }
         adminService.invalidar()
         log.info("agente del personal empresa={} canal={} agente={}", tenantId, channelId, agente?.id)
+        return view(tenantId)
+    }
+
+    /**
+     * Lo que el canal no ofrece a esta empresa: `{ audience: cliente|personal, tools: [...] }`.
+     * Reemplaza la lista; vacía = el canal ofrece todo lo que tenga el agente.
+     */
+    @Transactional
+    open fun setExcludedTools(tenantId: Long, channelId: Long, body: Map<String, Any?>): TenantAiView {
+        val canal = repo.channels(tenantId).firstOrNull { it.id == channelId }
+            ?: throw AdminException.notFound("Ese canal no es de esta empresa")
+        val f = linkedMapOf<String, String>()
+        val audiencia = ChannelToolRules.audiencia(body["audience"], f)
+        val herramientas = ChannelToolRules.normalizar(body["tools"], catalogo.all().map { it.name }, f)
+        if (f.isNotEmpty()) throw AdminException.validation(f)
+        repo.replaceExcludedTools(canal.id, tenantId, audiencia, herramientas)
+        adminService.invalidar()
+        log.info("herramientas excluidas empresa={} canal={} audiencia={} {}", tenantId, channelId, audiencia, herramientas)
         return view(tenantId)
     }
 

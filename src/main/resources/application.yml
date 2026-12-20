@@ -149,3 +149,6 @@ erp:
   # Llave de servicio para pedir al ERP un token por empresa
   # (POST /api/internal/service-token). Es la misma AGENT_KEY_ERP.
   service-key: ${AGENT_KEY_ERP:}
+  # Cuanto se guardan los permisos y modulos de quien opera un turno
+  # (GET /api/auth/capabilities) antes de volver a pedirlos.
+  capabilities-ttl-seconds: ${ERP_CAPABILITIES_TTL_SECONDS:60}

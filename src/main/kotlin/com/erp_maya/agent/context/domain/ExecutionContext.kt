@@ -31,11 +31,17 @@ data class ExecutionContext(
     val tenantAgent: TenantAgentRef? = null,
     /** Identidad global de Tino (ai_identity). Nula mientras no se escriba. */
     val identity: String? = null,
+    /**
+     * Lo que este canal no ofrece a esta empresa y audiencia
+     * (`channel_excluded_tools`, se decide en la consola): nombres exactos o
+     * comodines `prefijo.*`.
+     */
+    val excludedTools: List<String> = emptyList(),
 ) {
     /**
      * Permiso vigente para una herramienta, o null si el agente no la tiene.
      * El tipo pone el techo (y el modo, auto-aprobacion y tope); el agente de
-     * la empresa solo puede quitar herramientas, nunca agregar.
+     * la empresa y el canal solo pueden quitar herramientas, nunca agregar.
      *
      * Si varios permisos la cubren gana el mas especifico: el nombre exacto y
      * despues el comodin mas largo. Asi `insumos.consumo` (escritura, con su
@@ -44,6 +50,7 @@ data class ExecutionContext(
     fun toolFor(name: String): ToolGrant? {
         val permitidas = tenantAgent?.allowedTools
         if (permitidas != null && permitidas.none { cubre(it, name) }) return null
+        if (excludedTools.any { cubre(it, name) }) return null
         return tools.filter { it.matches(name) }
             .maxByOrNull { if (it.pattern.endsWith(".*")) it.pattern.length else Int.MAX_VALUE }
     }

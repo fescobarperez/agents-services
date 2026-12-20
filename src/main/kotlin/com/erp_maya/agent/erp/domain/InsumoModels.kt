@@ -182,5 +182,10 @@ data class ErpSuppliesList(
 @Serdeable
 data class ErpSuppliesListItem(val productName: String, val quantity: BigDecimal, @Nullable val unit: String? = null)
 
-/** El ERP dijo 403: el token (del usuario o del servicio) no tiene ese permiso. */
-class ErpForbiddenException(mensaje: String, causa: Throwable? = null) : ErpException(mensaje, causa)
+/**
+ * El ERP dijo 403: el token (del usuario o del servicio) no tiene ese permiso,
+ * o el plan de la empresa no incluye el modulo.
+ *
+ * @param code el del ERP: PERMISSION_DENIED, PERMISSION_UNMAPPED o MODULE_NOT_ENABLED.
+ */
+class ErpForbiddenException(mensaje: String, causa: Throwable? = null, val code: String? = null) : ErpException(mensaje, causa)

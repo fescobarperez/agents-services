@@ -26,11 +26,11 @@ class ProspectoTest {
     }
 
     @Test
-    fun `la herramienta esta en el catalogo y no es solo de WhatsApp`() {
+    fun `la herramienta esta en el catalogo y pide poder crear clientes`() {
         val catalogo = ToolCatalog()
         val def = catalogo.byName(ToolCatalog.CONTACTO)
         assertTrue(def != null)
-        assertFalse(ToolCatalog.CONTACTO in ToolCatalog.SOLO_WHATSAPP)
-        assertTrue(def!!.parameters.any { it.name == "nombre" && it.required })
+        assertEquals(listOf("clients|crear"), def!!.requires?.anyOf)
+        assertTrue(def.parameters.any { it.name == "nombre" && it.required })
     }
 }

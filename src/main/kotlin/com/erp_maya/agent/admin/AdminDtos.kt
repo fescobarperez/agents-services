@@ -145,6 +145,10 @@ data class ChannelView(
      * insumos). Nulo = el personal se atiende como cliente.
      */
     val staffTenantAgentId: Long? = null,
+    /** Herramientas que este canal no ofrece a los clientes de la empresa (`channel_excluded_tools`). */
+    val excludedTools: List<String> = emptyList(),
+    /** Lo mismo para el personal (WhatsApp con agente del personal). */
+    val staffExcludedTools: List<String> = emptyList(),
 )
 
 /**

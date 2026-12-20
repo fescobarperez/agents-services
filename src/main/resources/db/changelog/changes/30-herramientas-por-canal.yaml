@@ -1,0 +1,59 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Herramientas que un canal no ofrece, decididas en la consola.
+  #
+  # Hasta ahora el código tenía dos listas fijas: los stickers solo en
+  # WhatsApp y enviar la cotización, el render y aprobar el diseño solo donde
+  # hay un cliente al otro lado (WhatsApp o la web). Ahora eso se decide por
+  # canal, empresa y audiencia (clientes o personal), y no se pierde cuando
+  # se cambia el agente que atiende el canal.
+  #
+  # El techo sigue siendo el mismo: el tipo concede, el agente de la empresa
+  # quita y el canal quita. Nada de aquí agrega herramientas.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 300-channel-excluded-tools
+      author: stackline
+      comment: Herramientas (nombre exacto o comodín prefijo.*) que el canal no ofrece a esa empresa y audiencia.
+      changes:
+        - createTable:
+            tableName: channel_excluded_tools
+            columns:
+              - column: { name: channel_id, type: BIGINT, constraints: { nullable: false, foreignKeyName: fk_channel_excluded_tools_channel, references: 'channels(id)', deleteCascade: true } }
+              - column: { name: tenant_id, type: BIGINT, constraints: { nullable: false } }
+              - column: { name: audience, type: VARCHAR(12), defaultValue: cliente, constraints: { nullable: false } }
+              - column: { name: tool_pattern, type: VARCHAR(80), constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMPTZ, defaultValueComputed: now(), constraints: { nullable: false } }
+        - addPrimaryKey:
+            tableName: channel_excluded_tools
+            columnNames: channel_id, tenant_id, audience, tool_pattern
+            constraintName: pk_channel_excluded_tools
+        - sql:
+            sql: ALTER TABLE channel_excluded_tools ADD CONSTRAINT ck_channel_excluded_tools_audience CHECK (audience IN ('cliente', 'personal'));
+      rollback:
+        - dropTable: { tableName: channel_excluded_tools }
+  - changeSet:
+      id: 301-channel-excluded-tools-seed
+      author: stackline
+      comment: Lo que hacían las listas fijas del código, ya como datos que la consola puede cambiar.
+      changes:
+        - sql:
+            sql: |
+              -- Los stickers solo existen en WhatsApp.
+              INSERT INTO channel_excluded_tools (channel_id, tenant_id, audience, tool_pattern)
+              SELECT DISTINCT ca.channel_id, ca.tenant_id, ca.audience, 'tino.sticker'
+              FROM channel_agents ca JOIN channels c ON c.id = ca.channel_id
+              WHERE NOT (c.kind = 'whatsapp' OR c.account_ref LIKE 'wa:%')
+              ON CONFLICT DO NOTHING;
+
+              -- Enviar la cotización, el render y aprobar el diseño necesitan un
+              -- cliente al otro lado: WhatsApp o el chat de la página web.
+              INSERT INTO channel_excluded_tools (channel_id, tenant_id, audience, tool_pattern)
+              SELECT DISTINCT ca.channel_id, ca.tenant_id, ca.audience, t.tool
+              FROM channel_agents ca JOIN channels c ON c.id = ca.channel_id
+              CROSS JOIN (VALUES ('cotizacion.enviar'), ('cotizacion.render'), ('cotizacion.aprobar_diseno')) AS t(tool)
+              WHERE NOT (c.kind IN ('whatsapp', 'web') OR c.account_ref LIKE 'wa:%' OR c.account_ref LIKE 'web:%')
+              ON CONFLICT DO NOTHING;
+      rollback:
+        - sql:
+            sql: DELETE FROM channel_excluded_tools;

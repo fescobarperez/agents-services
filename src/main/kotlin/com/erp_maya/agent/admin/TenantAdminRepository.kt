@@ -390,6 +390,28 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
         }
     }
 
+    // ── herramientas que el canal no ofrece (consola) ───────────────────────
+
+    /** Por canal y audiencia, lo que cada canal de la empresa no ofrece. */
+    fun excludedTools(tenantId: Long): Map<Pair<Long, String>, List<String>> =
+        lista(
+            "SELECT channel_id, audience, tool_pattern FROM channel_excluded_tools WHERE tenant_id = ? ORDER BY tool_pattern",
+            { it.setLong(1, tenantId) },
+        ) { rs -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }
+            .groupBy({ it.first to it.second }, { it.third })
+
+    /** Reemplaza lo que el canal no ofrece a esa empresa y audiencia. */
+    fun replaceExcludedTools(channelId: Long, tenantId: Long, audience: String, tools: List<String>) {
+        jdbc.prepareStatement("DELETE FROM channel_excluded_tools WHERE channel_id = ? AND tenant_id = ? AND audience = ?") { st ->
+            st.setLong(1, channelId); st.setLong(2, tenantId); st.setString(3, audience); st.executeUpdate()
+        }
+        tools.forEach { t ->
+            jdbc.prepareStatement(
+                "INSERT INTO channel_excluded_tools (channel_id, tenant_id, audience, tool_pattern) VALUES (?, ?, ?, ?)",
+            ) { st -> st.setLong(1, channelId); st.setLong(2, tenantId); st.setString(3, audience); st.setString(4, t); st.executeUpdate() }
+        }
+    }
+
     // ── agentes de la empresa ───────────────────────────────────────────────
 
     fun agents(tenantId: Long): List<TenantAgentRow> =

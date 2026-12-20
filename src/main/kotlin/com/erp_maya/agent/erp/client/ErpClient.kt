@@ -3,6 +3,7 @@ package com.erp_maya.agent.erp.client
 import com.erp_maya.agent.erp.domain.AiLimit
 import com.erp_maya.agent.erp.domain.ErpBatchItem
 import com.erp_maya.agent.erp.domain.ErpBatchPreview
+import com.erp_maya.agent.erp.domain.ErpCapabilities
 import com.erp_maya.agent.erp.domain.ErpLotBalance
 import com.erp_maya.agent.erp.domain.ErpPurchasePreview
 import com.erp_maya.agent.erp.domain.ErpPurchaseRegistered
@@ -114,6 +115,12 @@ interface ErpClient {
 
     /** Limite mensual de mensajes de IA del plan; nulo si no se pudo leer (no se corta). */
     fun aiLimit(tenantId: Long, conversationId: Long): AiLimit? = null
+
+    /**
+     * Lo que puede quien opera el turno (permisos, módulos del plan y modo);
+     * nulo si el ERP no lo expone (versión anterior): entonces no se filtra.
+     */
+    fun capabilities(tenantId: Long): ErpCapabilities? = null
 
     // ── Borrador de cotizacion (asistente) ──────────────────────────────────
     // Con cuerpo por defecto para que los dobles de prueba existentes sigan
