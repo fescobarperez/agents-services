@@ -131,6 +131,21 @@ interface ErpClient {
     fun leer(tenantId: Long, conversationId: Long, ruta: String, consulta: Map<String, String>): String? =
         throw ErpException("Este cliente del ERP no hace lecturas")
 
+    /**
+     * Escritura generica de una herramienta de [com.erp_maya.agent.escritura.Escrituras]:
+     * el JSON que responde el ERP, o null si responde 404. Viaja con el token
+     * de quien opera y con la herramienta en `X-Agent-Tool`, para la bitacora.
+     */
+    fun escribir(
+        tenantId: Long,
+        conversationId: Long,
+        metodo: String,
+        ruta: String,
+        cuerpo: Map<String, Any?>,
+        herramienta: String,
+        idempotencyKey: String,
+    ): String? = throw ErpException("Este cliente del ERP no hace escrituras")
+
     // ── Borrador de cotizacion (asistente) ──────────────────────────────────
     // Con cuerpo por defecto para que los dobles de prueba existentes sigan
     // compilando; la implementacion real esta en ErpHttpClient.

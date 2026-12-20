@@ -8,6 +8,7 @@ import com.erp_maya.agent.api.dto.TurnResponse
 import com.erp_maya.agent.api.dto.TurnState
 import com.erp_maya.agent.api.security.CallerCredentials
 import com.erp_maya.agent.compra.CompraTools
+import com.erp_maya.agent.escritura.EscrituraTools
 import com.erp_maya.agent.context.domain.Capabilities
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.context.service.ExecutionContextResolver
@@ -65,6 +66,8 @@ open class AgentTurnService(
     private val personal: ErpStaffService,
     /** Compras desde la foto de una factura: sus botones del panel. */
     private val compras: CompraTools,
+    /** Escrituras propuestas por TINO: sus botones Confirmar y Cancelar. */
+    private val escrituras: EscrituraTools,
 ) {
 
     /**
@@ -125,6 +128,7 @@ open class AgentTurnService(
                 // que el historial (y el modelo en turnos siguientes) la vea.
                 request.input.text?.takeIf { it.isNotBlank() } ?: when {
                     request.input.esAccion && CompraTools.esAccion(request.input.actionId) -> compras.describir(request.input)
+                    request.input.esAccion && EscrituraTools.esAccion(request.input.actionId) -> escrituras.describir(request.input)
                     request.input.esAccion -> acciones.describir(request.input)
                     request.input.conImagenes -> marcaAdjunto(request.input.images.orEmpty())
                     else -> acciones.describir(request.input)
@@ -312,6 +316,7 @@ open class AgentTurnService(
                     pendingWrite = salida.pendingWrite,
                     borrador = salida.borrador,
                     compra = salida.compra,
+                    escritura = salida.escritura,
                 ),
             ),
         )
@@ -388,6 +393,9 @@ open class AgentTurnService(
         if (CompraTools.esAccion(request.input.actionId)) {
             return ejecutarAccionCompra(request, contexto, conversationId, turnId, estado)
         }
+        if (EscrituraTools.esAccion(request.input.actionId)) {
+            return ejecutarAccionEscritura(request, contexto, conversationId, turnId, estado)
+        }
         val paso = acciones.ejecutar(contexto, conversationId, idConversacion(conversationId), estado.borrador, request.input)
 
         val respuesta = TurnResponse(
@@ -433,6 +441,37 @@ open class AgentTurnService(
         conversaciones.guardarEstado(
             conversationId,
             json.writeValueAsString(estado.copy(turn = estado.turn + 1, compra = paso.compra, pendingWrite = paso.pendiente)),
+        )
+        conversaciones.completar(turnId, json.writeValueAsString(respuesta))
+        log.info(
+            "accion tenant={} conversation={} turn={} accion={}",
+            contexto.tenantId, respuesta.conversationId, respuesta.turnId, request.input.actionId,
+        )
+        return respuesta
+    }
+
+    /**
+     * Confirmar o Cancelar en la tarjeta de una escritura propuesta. Sin el
+     * modelo: pulsar Confirmar es la confirmacion; la compuerta revisa lo demas.
+     */
+    private fun ejecutarAccionEscritura(
+        request: TurnRequest,
+        contexto: ExecutionContext,
+        conversationId: Long,
+        turnId: Long,
+        estado: SessionState,
+    ): TurnResponse {
+        val paso = escrituras.accion(contexto, conversationId, estado, request.input)
+        val respuesta = TurnResponse(
+            conversationId = idConversacion(conversationId),
+            turnId = AgentTurn.publicId(turnId),
+            events = listOf(AgentEvent.Text(paso.mensaje)) + paso.tarjetas,
+            state = TurnState(summaryVersion = estado.summaryVersion),
+        )
+        conversaciones.registrarSaliente(conversationId, turnId, paso.mensaje)
+        conversaciones.guardarEstado(
+            conversationId,
+            json.writeValueAsString(estado.copy(turn = estado.turn + 1, escritura = paso.pendiente)),
         )
         conversaciones.completar(turnId, json.writeValueAsString(respuesta))
         log.info(

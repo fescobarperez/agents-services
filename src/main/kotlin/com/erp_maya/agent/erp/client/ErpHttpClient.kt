@@ -387,6 +387,28 @@ open class ErpHttpClient(
         return uno(HttpRequest.GET<Any>(uri), tenantId, conversationId, String::class.java)
     }
 
+    override fun escribir(
+        tenantId: Long,
+        conversationId: Long,
+        metodo: String,
+        ruta: String,
+        cuerpo: Map<String, Any?>,
+        herramienta: String,
+        idempotencyKey: String,
+    ): String? {
+        require(ruta.startsWith("/api/")) { "Ruta de escritura fuera de la API: $ruta" }
+        val req = when (metodo.uppercase()) {
+            "POST" -> HttpRequest.POST(ruta, cuerpo)
+            "PUT" -> HttpRequest.PUT(ruta, cuerpo)
+            "PATCH" -> HttpRequest.PATCH(ruta, cuerpo)
+            else -> throw ErpException("Metodo de escritura no admitido: $metodo")
+        }
+            .header(CABECERA_IDEMPOTENCIA, idempotencyKey)
+            // La bitacora del ERP anota con que herramienta lo hizo TINO.
+            .header(CABECERA_HERRAMIENTA, herramienta)
+        return uno(req, tenantId, conversationId, String::class.java)
+    }
+
     // ── borrador de cotizacion (validado contra QuoteController/ClientController) ──
 
     /**
@@ -813,6 +835,7 @@ open class ErpHttpClient(
         const val SIN_CONVERSACION = 0L
         const val CABECERA_TENANT = "X-Tenant-Id"
         const val CABECERA_CONVERSACION = "X-Conversation-Id"
+        const val CABECERA_HERRAMIENTA = "X-Agent-Tool"
         const val CABECERA_IDEMPOTENCIA = "Idempotency-Key"
         /** Vigencia por defecto de un prospecto; el vendedor la ajusta al revisar. */
         const val VIGENCIA_DIAS = 15L

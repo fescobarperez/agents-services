@@ -119,6 +119,9 @@ class WriteGate(private val catalogo: ToolCatalog = ToolCatalog()) {
             return escalar(GateDecision.Reason.NOT_CONFIRMED, "El cliente no confirmo la operacion")
         }
 
+        // Lo que no mueve dinero no tiene monto que topar.
+        if (spec.withoutAmount) return GateDecision.Allow
+
         // 5. El monto cabe en el tope. Sin tope definido NO se ejecuta: que
         //    nadie lo haya configurado no es permiso ilimitado.
         val tope = (if (spec.companyLimit) contexto.limitFor(grant) else grant.maxAmount)

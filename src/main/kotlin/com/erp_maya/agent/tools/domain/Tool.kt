@@ -57,6 +57,11 @@ data class WriteSpec(
     val amountInCall: Boolean = false,
     /** Ademas del tope del permiso aplica el tope de cotizacion de la empresa. */
     val companyLimit: Boolean = false,
+    /**
+     * No mueve dinero (un ajuste de inventario, un traslado): no hay monto que
+     * comparar con un tope. Lo demas de la compuerta se exige igual.
+     */
+    val withoutAmount: Boolean = false,
 )
 
 @Serdeable

@@ -5,6 +5,9 @@ import com.erp_maya.agent.channel.planner.PlannerTools
 import com.erp_maya.agent.api.dto.AgentEvent
 import com.erp_maya.agent.compra.CompraBorrador
 import com.erp_maya.agent.compra.CompraTools
+import com.erp_maya.agent.escritura.EscrituraTools
+import com.erp_maya.agent.escritura.Escrituras
+import com.erp_maya.agent.prompt.domain.EscrituraPendiente
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.erp.domain.ErpException
 import com.erp_maya.agent.prompt.domain.QuoteDraft
@@ -55,6 +58,8 @@ data class LoopOutcome(
     val documents: List<AgentEvent.Document> = emptyList(),
     /** Compra en revision tras este turno (leida de una factura); se persiste en el estado. */
     val compra: CompraBorrador? = null,
+    /** Escritura propuesta que espera el boton Confirmar; se persiste en el estado. */
+    val escritura: EscrituraPendiente? = null,
 )
 
 /**
@@ -80,6 +85,7 @@ open class AgentLoop(
     private val citas: CitaService,
     private val planificador: PlannerTools,
     private val compras: CompraTools,
+    private val escrituras: EscrituraTools,
 ) {
 
     open fun run(
@@ -110,6 +116,7 @@ open class AgentLoop(
         var pendiente = estado.pendingWrite
         var borrador = estado.borrador
         var compra = estado.compra
+        var escritura = estado.escritura
         var latencia = 0
         var ultimoModelo = contexto.model
         var huboRespaldo = false
@@ -143,6 +150,7 @@ open class AgentLoop(
                             fallbackUsed = huboRespaldo, latencyMs = latencia, pendingWrite = pendiente,
                             escalation = "CAMBIO_NO_EJECUTADO", cards = tarjetas.values.toList(), borrador = borrador,
                             compra = compra,
+                            escritura = escritura,
                         )
                     }
                     mensajes += PromptMessage(role = Role.ASSISTANT, content = texto)
@@ -162,6 +170,7 @@ open class AgentLoop(
                     borrador = borrador,
                     documents = documentos.values.toList(),
                     compra = compra,
+                    escritura = escritura,
                 )
             }
 
@@ -209,6 +218,13 @@ open class AgentLoop(
                     compra = paso.compra
                     paso.tarjeta?.let { tarjetas[it.card] = it }
                     paso.resultado
+                } else if (Escrituras.es(call.name)) {
+                    // El modelo solo la propone: deja la tarjeta con Confirmar y
+                    // Cancelar. La ejecuta el boton, sin el modelo.
+                    val p = escrituras.proponer(contexto, conversationId, call, estado.turn, escritura)
+                    escritura = p.pendiente
+                    p.tarjeta?.let { tarjetas[it.card] = it }
+                    p.resultado
                 } else if (call.name.startsWith(PREFIJO_BORRADOR)) {
                     // El borrador vive en el estado del hilo: estas herramientas
                     // lo leen y lo reescriben, por eso no pasan por ToolExecutor.
@@ -254,6 +270,7 @@ open class AgentLoop(
                         borrador = borrador,
                         escalation = "${resultado.reason}: ${resultado.message}",
                         compra = compra,
+                        escritura = escritura,
                     )
                 }
 
@@ -293,6 +310,7 @@ open class AgentLoop(
             cards = tarjetas.values.toList(),
             borrador = borrador,
             compra = compra,
+            escritura = escritura,
         )
     }
 

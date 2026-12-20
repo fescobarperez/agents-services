@@ -53,6 +53,29 @@ data class SessionState(
     val adjuntos: List<AdjuntoChat> = emptyList(),
     /** La compra que se esta revisando, leida de una factura (`compras.*`). */
     @Nullable val compra: CompraBorrador? = null,
+    /**
+     * La escritura que TINO propuso y espera el boton Confirmar del panel
+     * (`escritura.*`). Una a la vez: proponer otra reemplaza a esta.
+     */
+    @Nullable val escritura: EscrituraPendiente? = null,
+)
+
+/**
+ * Una escritura propuesta con su tarjeta, a la espera de que el usuario pulse
+ * Confirmar. Los argumentos van ya limpios y en texto JSON: se ejecuta
+ * exactamente lo que se mostro, no lo que el modelo diga despues.
+ */
+@Serdeable
+data class EscrituraPendiente(
+    /** Lo lleva el boton de la tarjeta: confirmar una tarjeta vieja no ejecuta la nueva. */
+    val id: String,
+    val tool: String,
+    val argumentos: String,
+    /** El monto que mide el tope; cero si la operacion no mueve dinero. */
+    val total: BigDecimal,
+    /** Turno en que se mostro la tarjeta. */
+    val turno: Int,
+    val titulo: String,
 )
 
 @Serdeable

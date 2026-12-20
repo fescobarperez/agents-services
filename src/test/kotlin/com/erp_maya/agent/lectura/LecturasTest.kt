@@ -10,6 +10,7 @@ import com.erp_maya.agent.context.domain.TenantPolicy
 import com.erp_maya.agent.context.domain.ToolGrant
 import com.erp_maya.agent.context.domain.ToolMode
 import com.erp_maya.agent.erp.client.ErpClient
+import com.erp_maya.agent.escritura.Escrituras
 import com.erp_maya.agent.erp.domain.ErpCapabilities
 import com.erp_maya.agent.erp.domain.ErpException
 import com.erp_maya.agent.tools.domain.ToolCall
@@ -111,8 +112,12 @@ class LecturasTest {
             assertTrue(patrones.any { cubre(it, n) }, "$n se ofreceria a clientes")
         }
         publicas.forEach { n -> assertFalse(patrones.any { cubre(it, n) }, "$n es para clientes") }
+        // Las escrituras (fase 3) son operaciones internas: tampoco son para clientes.
+        Escrituras.TODAS.map { it.nombre }.forEach { n ->
+            assertTrue(patrones.any { cubre(it, n) }, "$n se ofreceria a clientes")
+        }
         // Ningun patron le quita a los clientes lo que ya tenian.
-        val deAntes = ToolCatalog().all().map { it.name }.filterNot { Lecturas.es(it) }
+        val deAntes = ToolCatalog().all().map { it.name }.filterNot { Lecturas.es(it) || Escrituras.es(it) }
         deAntes.forEach { n -> assertFalse(patrones.any { cubre(it, n) }, "$n no es una lectura y quedaria excluida") }
     }
 
