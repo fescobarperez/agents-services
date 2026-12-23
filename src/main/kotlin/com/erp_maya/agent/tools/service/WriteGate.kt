@@ -38,6 +38,12 @@ data class WriteContext(
     val currentTurn: Int,
     val pending: PendingWrite?,
     val confirmed: Boolean,
+    /**
+     * Un superior aprobo en el ERP exactamente esta operacion (motor de
+     * autorizaciones). Lo verifica quien llama contra la solicitud del ERP:
+     * mismo monto, misma huella. Solo levanta el tope; lo demas se exige igual.
+     */
+    val authorized: Boolean = false,
 )
 
 /**
@@ -121,6 +127,9 @@ class WriteGate(private val catalogo: ToolCatalog = ToolCatalog()) {
 
         // Lo que no mueve dinero no tiene monto que topar.
         if (spec.withoutAmount) return GateDecision.Allow
+
+        // Sobre el tope, pero un superior lo autorizo en el ERP.
+        if (turno.authorized) return GateDecision.Allow
 
         // 5. El monto cabe en el tope. Sin tope definido NO se ejecuta: que
         //    nadie lo haya configurado no es permiso ilimitado.

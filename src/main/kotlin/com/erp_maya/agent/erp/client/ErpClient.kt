@@ -1,5 +1,9 @@
 package com.erp_maya.agent.erp.client
 
+import com.erp_maya.agent.erp.domain.ErpAuthCreate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluation
+import com.erp_maya.agent.erp.domain.ErpAuthorization
 import com.erp_maya.agent.erp.domain.AiLimit
 import com.erp_maya.agent.erp.domain.ErpBatchItem
 import com.erp_maya.agent.erp.domain.ErpBatchPreview
@@ -144,7 +148,30 @@ interface ErpClient {
         cuerpo: Map<String, Any?>,
         herramienta: String,
         idempotencyKey: String,
+        /** La solicitud que aprobó un superior, cuando hizo falta: va a la bitácora (`X-Agent-Authorization`). */
+        autorizacion: Long? = null,
     ): String? = throw ErpException("Este cliente del ERP no hace escrituras")
+
+    // ── Motor de autorizaciones (/api/authorizations) ───────────────────────
+    // Con el token de quien opera: el ERP anota que la pidio esa persona y no
+    // le deja aprobar su propia solicitud. Pedir y retirar llevan la herramienta
+    // (`X-Agent-Tool`) para que la bitacora diga de que operacion se trata.
+
+    /** ¿Hace falta autorizacion y de que nivel? El consumidor pregunta siempre, nunca decide. */
+    fun evaluarAutorizacion(tenantId: Long, conversationId: Long, consulta: ErpAuthEvaluate): ErpAuthEvaluation =
+        throw ErpException("Este cliente del ERP no consulta autorizaciones")
+
+    /** La deja pendiente en la bandeja del ERP. */
+    fun pedirAutorizacion(tenantId: Long, conversationId: Long, solicitud: ErpAuthCreate, herramienta: String): ErpAuthorization =
+        throw ErpException("Este cliente del ERP no pide autorizaciones")
+
+    /** La solicitud con su estado y quien la resolvio; null si no existe. */
+    fun verAutorizacion(tenantId: Long, conversationId: Long, id: Long): ErpAuthorization? =
+        throw ErpException("Este cliente del ERP no consulta autorizaciones")
+
+    /** La retira mientras siga pendiente (solo quien la pidio). */
+    fun cancelarAutorizacion(tenantId: Long, conversationId: Long, id: Long, herramienta: String): ErpAuthorization =
+        throw ErpException("Este cliente del ERP no cancela autorizaciones")
 
     // ── Borrador de cotizacion (asistente) ──────────────────────────────────
     // Con cuerpo por defecto para que los dobles de prueba existentes sigan

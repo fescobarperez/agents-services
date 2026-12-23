@@ -112,6 +112,21 @@ class PromptBuilderTest {
     }
 
     @Test
+    fun `lo que se confirma con tarjeta no se pregunta por escrito, solo donde hay tarjeta`() {
+        val cobro = listOf(ToolGrant("cxc.registrar_cobro", ToolMode.WRITE, false, BigDecimal("100")))
+        val texto = { canal: String, tools: List<ToolGrant> ->
+            builder.build(contexto(canal = canal).copy(tools = tools), SessionState(), emptyList(), "hola")
+                .messages.first { it.content.orEmpty().contains("Herramientas disponibles") }.content.orEmpty()
+        }
+        val panel = texto("erp", cobro)
+        assertTrue(panel.contains("Excepcion: cxc.registrar_cobro."))
+        assertTrue(panel.contains("Si el monto pasa tu tope llamala igual"))
+
+        assertFalse(texto("whatsapp", cobro).contains("Excepcion"))
+        assertFalse(texto("erp", listOf(ToolGrant("productos.search", ToolMode.READ, true, null))).contains("Excepcion"))
+    }
+
+    @Test
     fun `el sistema junta identidad, rol del tipo e instrucciones de la empresa en ese orden`() {
         val ctx = contexto().copy(
             identity = "Eres Tino, el asistente de Stackline.",

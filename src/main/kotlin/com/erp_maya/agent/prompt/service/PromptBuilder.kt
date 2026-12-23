@@ -5,6 +5,8 @@ import com.erp_maya.agent.channel.planner.PlannerTools
 import com.erp_maya.agent.context.domain.ExecutionContext
 import com.erp_maya.agent.conversation.domain.Direction
 import com.erp_maya.agent.conversation.domain.StoredMessage
+import com.erp_maya.agent.escritura.EscrituraTools
+import com.erp_maya.agent.escritura.Escrituras
 import com.erp_maya.agent.model.domain.ModelPrompt
 import com.erp_maya.agent.model.domain.PromptMessage
 import com.erp_maya.agent.model.domain.Role
@@ -474,7 +476,25 @@ class PromptBuilder @Inject constructor(
         } else ""
         return "Herramientas disponibles:\n$listado\n" +
             "Antes de cualquier operacion de escritura muestra un resumen y espera confirmacion explicita." +
-            noDisponibles(retenidas) + stickers
+            conTarjeta(contexto, disponibles) + noDisponibles(retenidas) + stickers
+    }
+
+    /**
+     * Las escrituras que se confirman con el boton de su tarjeta. La regla de
+     * pedir confirmacion por escrito no va con ellas: el usuario confirmaria
+     * dos veces. Tampoco el tope las detiene: si lo pasan, la tarjeta ofrece
+     * pedir la autorizacion.
+     */
+    private fun conTarjeta(contexto: ExecutionContext, disponibles: Set<String>?): String {
+        if (contexto.channel.kind !in EscrituraTools.CANALES_CON_PANEL) return ""
+        val nombres = Escrituras.porNombre.keys.filter {
+            if (disponibles != null) it in disponibles else contexto.toolFor(it) != null
+        }
+        if (nombres.isEmpty()) return ""
+        return "\nExcepcion: " + nombres.joinToString(", ") + ". Estas se confirman con el boton de una tarjeta, no por escrito: " +
+            "con los datos completos llama la herramienta de una vez, sin repetir los datos ni preguntar si confirma. " +
+            "Si el monto pasa tu tope llamala igual: la tarjeta ofrece pedir la autorizacion. No digas que no puedes " +
+            "ni que hay que pasarlo a otra persona antes de llamarla."
     }
 
     /**

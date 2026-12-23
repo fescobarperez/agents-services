@@ -197,6 +197,58 @@ data class TemplateItemWrite(
 )
 
 /**
+ * Motor de autorizaciones del ERP (`/api/authorizations`). TINO pregunta
+ * ([ErpAuthEvaluation]), pide ([ErpAuthCreate]) y consulta ([ErpAuthorization]);
+ * nunca resuelve: eso lo hace un superior en la bandeja.
+ */
+@Serdeable
+data class ErpAuthEvaluate(
+    val type: String,
+    @Nullable val branchId: Long? = null,
+    @Nullable val amount: BigDecimal? = null,
+    @Nullable val currency: String? = null,
+    @Nullable val percent: BigDecimal? = null,
+)
+
+@Serdeable
+data class ErpAuthEvaluation(
+    val required: Boolean = false,
+    @Nullable val levelName: String? = null,
+    @Nullable val resolutionMode: String? = null,
+    @Nullable val reason: String? = null,
+)
+
+/** `payload` va como texto JSON: el motor lo guarda sin interpretarlo. */
+@Serdeable
+data class ErpAuthCreate(
+    val type: String,
+    @Nullable val branchId: Long? = null,
+    @Nullable val amount: BigDecimal? = null,
+    @Nullable val currency: String? = null,
+    @Nullable val percent: BigDecimal? = null,
+    val payload: String = "{}",
+    @Nullable val reference: String? = null,
+)
+
+@Serdeable
+data class ErpAuthorization(
+    val id: Long,
+    @Nullable val type: String? = null,
+    val status: String = "pending",
+    @Nullable val amount: BigDecimal? = null,
+    @Nullable val payload: String? = null,
+    @Nullable val levelName: String? = null,
+    val steps: List<ErpAuthStep> = emptyList(),
+)
+
+@Serdeable
+data class ErpAuthStep(
+    @Nullable val approverName: String? = null,
+    @Nullable val decision: String? = null,
+    @Nullable val comment: String? = null,
+)
+
+/**
  * Mensajes de IA que el plan de la empresa permite por mes (`GET /api/company/ai-limit`).
  * `monthlyMessages` nulo = sin limite.
  */

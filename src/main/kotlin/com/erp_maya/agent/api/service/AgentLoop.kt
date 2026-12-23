@@ -221,7 +221,7 @@ open class AgentLoop(
                 } else if (Escrituras.es(call.name)) {
                     // El modelo solo la propone: deja la tarjeta con Confirmar y
                     // Cancelar. La ejecuta el boton, sin el modelo.
-                    val p = escrituras.proponer(contexto, conversationId, call, estado.turn, escritura)
+                    val p = escrituras.proponer(contexto, conversationId, call, estado.turn, escritura, estado.enEspera)
                     escritura = p.pendiente
                     p.tarjeta?.let { tarjetas[it.card] = it }
                     p.resultado

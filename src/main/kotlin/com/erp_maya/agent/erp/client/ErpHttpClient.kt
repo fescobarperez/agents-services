@@ -1,5 +1,9 @@
 package com.erp_maya.agent.erp.client
 
+import com.erp_maya.agent.erp.domain.ErpAuthCreate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluation
+import com.erp_maya.agent.erp.domain.ErpAuthorization
 import com.erp_maya.agent.erp.domain.ErpPurchasePreview
 import com.erp_maya.agent.erp.domain.ErpPurchaseRegistered
 import com.erp_maya.agent.erp.domain.ErpPurchaseRequest
@@ -395,6 +399,7 @@ open class ErpHttpClient(
         cuerpo: Map<String, Any?>,
         herramienta: String,
         idempotencyKey: String,
+        autorizacion: Long?,
     ): String? {
         require(ruta.startsWith("/api/")) { "Ruta de escritura fuera de la API: $ruta" }
         val req = when (metodo.uppercase()) {
@@ -406,8 +411,29 @@ open class ErpHttpClient(
             .header(CABECERA_IDEMPOTENCIA, idempotencyKey)
             // La bitacora del ERP anota con que herramienta lo hizo TINO.
             .header(CABECERA_HERRAMIENTA, herramienta)
+        // Y, si hizo falta, que superior lo autorizo.
+        autorizacion?.let { req.header(CABECERA_AUTORIZACION, it.toString()) }
         return uno(req, tenantId, conversationId, String::class.java)
     }
+
+    override fun evaluarAutorizacion(tenantId: Long, conversationId: Long, consulta: ErpAuthEvaluate): ErpAuthEvaluation =
+        uno(HttpRequest.POST("/api/authorizations/evaluate", consulta), tenantId, conversationId, ErpAuthEvaluation::class.java)
+            ?: throw ErpException("El ERP no tiene configuradas las autorizaciones de ${consulta.type}")
+
+    override fun pedirAutorizacion(tenantId: Long, conversationId: Long, solicitud: ErpAuthCreate, herramienta: String): ErpAuthorization =
+        uno(
+            HttpRequest.POST("/api/authorizations", solicitud).header(CABECERA_HERRAMIENTA, herramienta),
+            tenantId, conversationId, ErpAuthorization::class.java,
+        ) ?: throw ErpException("El ERP no tiene configuradas las autorizaciones de ${solicitud.type}")
+
+    override fun verAutorizacion(tenantId: Long, conversationId: Long, id: Long): ErpAuthorization? =
+        uno(HttpRequest.GET<Any>("/api/authorizations/$id"), tenantId, conversationId, ErpAuthorization::class.java)
+
+    override fun cancelarAutorizacion(tenantId: Long, conversationId: Long, id: Long, herramienta: String): ErpAuthorization =
+        uno(
+            HttpRequest.POST("/api/authorizations/$id/cancel", emptyMap<String, Any>()).header(CABECERA_HERRAMIENTA, herramienta),
+            tenantId, conversationId, ErpAuthorization::class.java,
+        ) ?: throw ErpException("La solicitud de autorización $id ya no existe")
 
     // ── borrador de cotizacion (validado contra QuoteController/ClientController) ──
 
@@ -836,6 +862,7 @@ open class ErpHttpClient(
         const val CABECERA_TENANT = "X-Tenant-Id"
         const val CABECERA_CONVERSACION = "X-Conversation-Id"
         const val CABECERA_HERRAMIENTA = "X-Agent-Tool"
+        const val CABECERA_AUTORIZACION = "X-Agent-Authorization"
         const val CABECERA_IDEMPOTENCIA = "Idempotency-Key"
         /** Vigencia por defecto de un prospecto; el vendedor la ajusta al revisar. */
         const val VIGENCIA_DIAS = 15L

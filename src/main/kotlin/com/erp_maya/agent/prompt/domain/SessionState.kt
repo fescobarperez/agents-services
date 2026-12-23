@@ -58,6 +58,12 @@ data class SessionState(
      * (`escritura.*`). Una a la vez: proponer otra reemplaza a esta.
      */
     @Nullable val escritura: EscrituraPendiente? = null,
+    /**
+     * Escrituras sobre el tope que esperan a que un superior las autorice en
+     * el ERP. No las reemplaza una propuesta nueva: la aprobacion puede tardar
+     * horas. Las mas nuevas, hasta [EscrituraPendiente.MAXIMO_EN_ESPERA].
+     */
+    val enEspera: List<EscrituraPendiente> = emptyList(),
 )
 
 /**
@@ -76,7 +82,21 @@ data class EscrituraPendiente(
     /** Turno en que se mostro la tarjeta. */
     val turno: Int,
     val titulo: String,
-)
+    /** La tarjeta tal como se mostro (JSON, sin estado): para volver a pintarla y para la bandeja del ERP. */
+    @Nullable val tarjeta: String? = null,
+    /** Supera el tope (o la regla de la empresa): antes de registrarla hay que pedir autorizacion. */
+    val requiereAutorizacion: Boolean = false,
+    /** Quien tiene que autorizarla, segun el ERP (p. ej. «Supervisor»). */
+    @Nullable val nivel: String? = null,
+    /** Cuanto del tope de TINO usa, en %: lo que evalua la regla del ERP. */
+    @Nullable val porcentaje: BigDecimal? = null,
+    /** La solicitud en el motor de autorizaciones del ERP, una vez pedida. */
+    @Nullable val autorizacionId: Long? = null,
+) {
+    companion object {
+        const val MAXIMO_EN_ESPERA = 5
+    }
+}
 
 @Serdeable
 data class AdjuntoChat(

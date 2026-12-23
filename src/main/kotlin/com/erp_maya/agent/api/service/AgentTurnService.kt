@@ -471,7 +471,7 @@ open class AgentTurnService(
         conversaciones.registrarSaliente(conversationId, turnId, paso.mensaje)
         conversaciones.guardarEstado(
             conversationId,
-            json.writeValueAsString(estado.copy(turn = estado.turn + 1, escritura = paso.pendiente)),
+            json.writeValueAsString(estado.copy(turn = estado.turn + 1, escritura = paso.pendiente, enEspera = paso.enEspera)),
         )
         conversaciones.completar(turnId, json.writeValueAsString(respuesta))
         log.info(

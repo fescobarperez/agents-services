@@ -11,6 +11,11 @@ import com.erp_maya.agent.context.domain.TenantPolicy
 import com.erp_maya.agent.context.domain.ToolGrant
 import com.erp_maya.agent.context.domain.ToolMode
 import com.erp_maya.agent.erp.client.ErpClient
+import com.erp_maya.agent.erp.domain.ErpAuthCreate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluate
+import com.erp_maya.agent.erp.domain.ErpAuthEvaluation
+import com.erp_maya.agent.erp.domain.ErpAuthStep
+import com.erp_maya.agent.erp.domain.ErpAuthorization
 import com.erp_maya.agent.erp.domain.ErpException
 import com.erp_maya.agent.prompt.domain.SessionState
 import com.erp_maya.agent.tools.domain.ToolCall
@@ -135,7 +140,11 @@ class EscriturasTest {
         fun fallo(p: PropuestaEscritura) = (assertInstanceOf(ToolResult.Failed::class.java, p.resultado) as ToolResult.Failed).message
 
         assertTrue(fallo(t.proponer(contexto(tope = null), 9, cobro(), 1, null)).contains("no hay un tope"))
-        assertTrue(fallo(t.proponer(contexto(tope = "100"), 9, cobro(), 1, null)).contains("supera el tope de Q 100.00"))
+        // Sin el motor de autorizaciones configurado, pasar el tope sigue siendo un no.
+        val sinMotor = tools(ErpFalso(sinMotor = true))
+        val sobre = fallo(sinMotor.proponer(contexto(tope = "100"), 9, cobro(), 1, null))
+        assertTrue(sobre.contains("supera el tope de Q 100.00"), sobre)
+        assertTrue(sobre.contains("no tiene configurada la autorización"), sobre)
         assertTrue(fallo(t.proponer(contexto(tope = "5000", canal = "whatsapp"), 9, cobro(), 1, null)).contains("panel de TINO"))
         assertTrue(fallo(t.proponer(contexto(tope = "5000"), 9, cobro(cliente = 404), 1, null)).contains("No existe el cliente con id 404"))
     }
@@ -228,11 +237,167 @@ class EscriturasTest {
     fun `el estado con la escritura pendiente sobrevive a guardarse`() {
         val json = ObjectMapper.getDefault()
         val pendiente = tools(ErpFalso()).proponer(contexto(tope = "5000"), 9, cobro(), 4, null).pendiente!!
-        val estado = SessionState(turn = 5, escritura = pendiente)
+        val enEspera = tools(ErpFalso()).proponer(contexto(tope = "100"), 9, cobro(), 4, null).pendiente!!.copy(autorizacionId = 17)
+        val estado = SessionState(turn = 5, escritura = pendiente, enEspera = listOf(enEspera))
         val leido = json.readValue(json.writeValueAsString(estado), SessionState::class.java)!!
         assertEquals(pendiente.id, leido.escritura?.id)
         assertEquals(0, pendiente.total.compareTo(leido.escritura!!.total))
         assertFalse(leido.escritura!!.argumentos.isBlank())
+        val q = leido.enEspera.single()
+        assertEquals(17L, q.autorizacionId)
+        assertTrue(q.requiereAutorizacion)
+        assertEquals("Supervisor", q.nivel)
+        assertFalse(q.tarjeta.isNullOrBlank())
+        // Un estado guardado antes de la 3b se sigue leyendo.
+        val viejo = json.readValue("""{"turn":3}""", SessionState::class.java)!!
+        assertTrue(viejo.enEspera.isEmpty())
+    }
+
+    // ── autorizaciones ──
+
+    @Test
+    fun `sobre el tope la tarjeta ofrece pedir autorizacion y no deja confirmar`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        val p = t.proponer(ctx, 9, cobro(), 4, null)
+
+        val ok = assertInstanceOf(ToolResult.Ok::class.java, p.resultado)
+        assertEquals("requiere_autorizacion", (ok.data as Map<*, *>)["estado"])
+        assertTrue(ok.data.toString().contains("Supervisor"))
+        val pendiente = requireNotNull(p.pendiente)
+        assertTrue(pendiente.requiereAutorizacion)
+        assertEquals("Supervisor", pendiente.nivel)
+        assertEquals(0, BigDecimal("150").compareTo(pendiente.porcentaje))
+        val tarjeta = requireNotNull(p.tarjeta)
+        assertEquals("needs_auth", tarjeta.data["status"])
+        assertEquals("Supervisor", (tarjeta.data["authorization"] as Map<*, *>)["level"])
+        assertEquals("Q 100.00", (tarjeta.data["authorization"] as Map<*, *>)["limit"])
+
+        // Confirmar no la registra: primero va la autorizacion.
+        val r = t.accion(ctx, 9, SessionState(turn = 5, escritura = pendiente), boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertEquals(pendiente, r.pendiente)
+        assertEquals("needs_auth", r.tarjetas.single().data["status"])
+        assertTrue(erp.escrituras.isEmpty())
+        assertTrue(erp.pedidas.isEmpty())
+    }
+
+    @Test
+    fun `pedir autorizacion deja la solicitud en el ERP con la huella de lo propuesto`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        val pendiente = t.proponer(ctx, 9, cobro(), 4, null).pendiente!!
+
+        val r = t.accion(ctx, 9, SessionState(turn = 5, escritura = pendiente), boton(EscrituraTools.ACCION_SOLICITAR, pendiente.id))
+
+        assertNull(r.pendiente)
+        val q = r.enEspera.single()
+        assertEquals(17L, q.autorizacionId)
+        assertEquals(pendiente.id, q.id)
+        val pedida = erp.pedidas.single()
+        assertEquals("tino_operation", pedida.type)
+        assertEquals(0, BigDecimal("150").compareTo(pedida.amount))
+        assertEquals(0, BigDecimal("150").compareTo(pedida.percent))
+        assertEquals("TINO-${pendiente.id}", pedida.reference)
+        val carga = ObjectMapper.getDefault().readValue(pedida.payload, Map::class.java) as Map<*, *>
+        assertEquals("tino", carga["origen"])
+        assertEquals(pendiente.id, carga["tarjeta"])
+        assertFalse(carga["huella"].toString().isBlank())
+        assertTrue(carga["detalle"].toString().contains("Juan Pérez"))
+        val tarjeta = r.tarjetas.single()
+        assertEquals("awaiting_auth", tarjeta.data["status"])
+        assertEquals(17L, (tarjeta.data["authorization"] as Map<*, *>)["id"])
+        assertTrue(r.mensaje.contains("solicitud #17"))
+        assertTrue(erp.escrituras.isEmpty())
+    }
+
+    @Test
+    fun `registrar espera la aprobacion y la usa una sola vez aunque pase el tope`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        val pendiente = t.proponer(ctx, 9, cobro(), 4, null).pendiente!!
+        val pedida = t.accion(ctx, 9, SessionState(turn = 5, escritura = pendiente), boton(EscrituraTools.ACCION_SOLICITAR, pendiente.id))
+        val estado = SessionState(turn = 6, enEspera = pedida.enEspera)
+
+        val antes = t.accion(ctx, 9, estado, boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertTrue(antes.mensaje.contains("Todavía no la aprueban"))
+        assertEquals(1, antes.enEspera.size)
+        assertTrue(erp.escrituras.isEmpty())
+
+        erp.estadoSolicitud = "approved"
+        val hecha = t.accion(ctx, 9, estado, boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertEquals("Cobro registrado (A-000015).", hecha.mensaje)
+        assertEquals("done", hecha.tarjetas.single().data["status"])
+        assertTrue(hecha.enEspera.isEmpty(), "una aprobación no se usa dos veces")
+        assertEquals(listOf<Long?>(17L), erp.autorizacionesUsadas)
+
+        // Con lo que quedo, la misma tarjeta ya no registra nada.
+        val otra = t.accion(ctx, 9, estado.copy(enEspera = hecha.enEspera), boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertEquals("expired", otra.tarjetas.single().data["status"])
+        assertEquals(1, erp.escrituras.size)
+    }
+
+    @Test
+    fun `una aprobacion que no corresponde, una rechazada o una retirada no registran`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        val pendiente = t.proponer(ctx, 9, cobro(), 4, null).pendiente!!
+        val pedida = t.accion(ctx, 9, SessionState(turn = 5, escritura = pendiente), boton(EscrituraTools.ACCION_SOLICITAR, pendiente.id))
+        val estado = SessionState(turn = 6, enEspera = pedida.enEspera)
+
+        erp.estadoSolicitud = "approved"
+        erp.cargaRespuesta = """{"origen":"tino","tarjeta":"${pendiente.id}","huella":"otra"}"""
+        val ajena = t.accion(ctx, 9, estado, boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertEquals("failed", ajena.tarjetas.single().data["status"])
+        assertTrue(ajena.mensaje.contains("no corresponde"))
+
+        erp.cargaRespuesta = null
+        erp.estadoSolicitud = "rejected"
+        val rechazada = t.accion(ctx, 9, estado, boton(EscrituraTools.ACCION_CONFIRMAR, pendiente.id))
+        assertEquals("failed", rechazada.tarjetas.single().data["status"])
+        assertTrue(rechazada.mensaje.contains("rechazada por Ana: muy alto"), rechazada.mensaje)
+        assertTrue(rechazada.enEspera.isEmpty())
+
+        val retirada = t.accion(ctx, 9, estado, boton(EscrituraTools.ACCION_CANCELAR, pendiente.id))
+        assertEquals("cancelled", retirada.tarjetas.single().data["status"])
+        assertEquals(listOf(17L), erp.retiradas)
+        assertTrue(retirada.enEspera.isEmpty())
+        assertTrue(erp.escrituras.isEmpty())
+    }
+
+    @Test
+    fun `pedir lo mismo otra vez muestra la solicitud que ya espera y no pide otra`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        val pendiente = t.proponer(ctx, 9, cobro(), 4, null).pendiente!!
+        val pedida = t.accion(ctx, 9, SessionState(turn = 5, escritura = pendiente), boton(EscrituraTools.ACCION_SOLICITAR, pendiente.id))
+
+        val otra = t.proponer(ctx, 9, cobro(), 7, null, pedida.enEspera)
+        assertNull(otra.pendiente)
+        assertEquals(pendiente.id, otra.tarjeta!!.data["id"])
+        assertEquals("awaiting_auth", otra.tarjeta!!.data["status"])
+        assertEquals("Registrar cobro", otra.tarjeta!!.data["title"])
+        assertTrue((otra.resultado as ToolResult.Ok).data.toString().contains("Sigue esperando"))
+        assertEquals(1, erp.pedidas.size)
+    }
+
+    @Test
+    fun `con demasiadas en espera la mas vieja se retira de la bandeja`() {
+        val erp = ErpFalso()
+        val t = tools(erp)
+        val ctx = contexto(tope = "100")
+        var espera = emptyList<com.erp_maya.agent.prompt.domain.EscrituraPendiente>()
+        repeat(6) { i ->
+            val p = t.proponer(ctx, 9, ToolCall("cxc.registrar_cobro", mapOf("cliente_id" to 7, "monto" to 150 + i, "metodo" to "efectivo")), 4, null, espera).pendiente!!
+            espera = t.accion(ctx, 9, SessionState(turn = 5, escritura = p, enEspera = espera), boton(EscrituraTools.ACCION_SOLICITAR, p.id)).enEspera
+        }
+        assertEquals(5, espera.size)
+        assertEquals(listOf(17L), erp.retiradas)
+        assertEquals(18L, espera.first().autorizacionId)
     }
 
     // ── apoyo ──
@@ -244,10 +409,21 @@ class EscriturasTest {
 
     private fun tools(erp: ErpFalso) = EscrituraTools(erp.cliente, ObjectMapper.getDefault(), WriteGate())
 
-    /** Lee los nombres y anota las escrituras; el 404 es un id que no existe. */
-    private class ErpFalso(val rechazo: String? = null) {
+    /**
+     * Lee los nombres y anota las escrituras; el 404 es un id que no existe.
+     * El motor de autorizaciones pide Supervisor sobre el 100 % del tope, como
+     * la regla que siembra la migracion 113.
+     */
+    private class ErpFalso(val rechazo: String? = null, val sinMotor: Boolean = false) {
         val escrituras = mutableListOf<Triple<String, Map<*, *>, String>>()
+        val autorizacionesUsadas = mutableListOf<Long?>()
+        val pedidas = mutableListOf<ErpAuthCreate>()
+        val retiradas = mutableListOf<Long>()
         var intentos = 0
+        /** Lo que respondera el ERP al consultar la solicitud. */
+        var estadoSolicitud = "pending"
+        var cargaRespuesta: String? = null
+        var siguienteId = 17L
 
         val cliente: ErpClient = Proxy.newProxyInstance(ErpClient::class.java.classLoader, arrayOf(ErpClient::class.java)) { _, m, args ->
             when (m.name) {
@@ -261,7 +437,37 @@ class EscriturasTest {
                     intentos++
                     if (rechazo != null) throw ErpException(rechazo)
                     escrituras += Triple(args[3] as String, args[4] as Map<*, *>, args[5] as String)
+                    autorizacionesUsadas += args[7] as Long?
                     """{"id":31,"receiptNumber":"A-000015","clientName":"Juan Pérez"}"""
+                }
+                "evaluarAutorizacion" -> {
+                    if (sinMotor) throw ErpException("Tipo de autorización 'tino_operation' no configurado")
+                    val c = args[2] as ErpAuthEvaluate
+                    val requiere = c.percent != null && c.percent!! > BigDecimal(100)
+                    ErpAuthEvaluation(required = requiere, levelName = if (requiere) "Supervisor" else null)
+                }
+                "pedirAutorizacion" -> {
+                    val c = args[2] as ErpAuthCreate
+                    assertEquals("cxc.registrar_cobro", args[3], "la bitacora necesita la herramienta")
+                    pedidas += c
+                    ErpAuthorization(id = siguienteId++, type = c.type, status = "pending", amount = c.amount, payload = c.payload, levelName = "Supervisor")
+                }
+                "verAutorizacion" -> {
+                    val pedida = pedidas.lastOrNull()
+                    if (pedida == null) {
+                        null
+                    } else {
+                        ErpAuthorization(
+                            id = args[2] as Long, type = pedida.type, status = estadoSolicitud, amount = pedida.amount,
+                            payload = cargaRespuesta ?: pedida.payload, levelName = "Supervisor",
+                            steps = if (estadoSolicitud == "rejected") listOf(ErpAuthStep("Ana", "rejected", "muy alto")) else emptyList(),
+                        )
+                    }
+                }
+                "cancelarAutorizacion" -> {
+                    assertEquals("cxc.registrar_cobro", args[3], "la bitacora necesita la herramienta")
+                    retiradas += args[2] as Long
+                    ErpAuthorization(id = args[2] as Long, status = "cancelled")
                 }
                 else -> throw UnsupportedOperationException(m.name)
             }
