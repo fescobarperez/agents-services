@@ -21,6 +21,10 @@ data class PlannerUpdateIn(
     @Nullable val notes: Map<String, String>? = null,
     /** true quita la foto del espacio. */
     @Nullable val removePhoto: Boolean? = null,
+    /** Los productos que esta comparando (codigos); lista vacia = ninguno. No elige ninguno. */
+    @Nullable val compare: List<String>? = null,
+    /** true quita el producto elegido: las propuestas quedan, pero ninguna activa. */
+    @Nullable val clearProject: Boolean? = null,
 )
 
 /** La foto del espacio, en base64 (JSON como text/plain: sin preflight de CORS). */
@@ -106,6 +110,8 @@ data class PlannerConfigView(
     val chatCatalog: Boolean = false,
     /** Frases que lo abren mientras el visitante escribe (la consola las edita). */
     val catalogWords: List<String> = emptyList(),
+    /** Cuantos productos puede apartar del catalogo para compararlos (1 = elige uno directo). */
+    val compareMax: Int = COMPARAR_DEFECTO,
 )
 
 /**

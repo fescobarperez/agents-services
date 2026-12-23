@@ -20,6 +20,9 @@ data class ProjectType(
     @Nullable val description: String? = null,
 )
 
+/** Cuantos productos se pueden comparar si la empresa no dice otra cosa. */
+const val COMPARAR_DEFECTO = 3
+
 /** Un planificador visto desde la entrada publica. Todo lo de negocio viene de la consola. */
 data class PlannerWidget(
     val channelId: Long,
@@ -50,6 +53,8 @@ data class PlannerWidget(
     val chatCatalog: Boolean = true,
     /** Frases que abren el catalogo mientras el visitante escribe («opciones», «qué tienen»…). */
     val catalogWords: List<String> = emptyList(),
+    /** Cuantos productos del catalogo puede apartar para compararlos antes de elegir uno (1 = sin comparar). */
+    val compareMax: Int = COMPARAR_DEFECTO,
 )
 
 /**
@@ -125,6 +130,8 @@ data class PlannerSessionRow(
     val rendersUsed: Int = 0,
     /** Las marcas que dibujo sobre el render o la foto (ver [PlannerMarcas.vigentes]). */
     val marks: PlannerMarks? = null,
+    /** Los productos que esta comparando (codigos), en el orden en que los ve. El elegido es solo [projectType]. */
+    val comparing: List<String> = emptyList(),
 )
 
 data class PlannerOptionRow(

@@ -29,7 +29,7 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
                    w.name, w.title, w.accent_color, w.lang, w.project_types::text AS project_types,
                    w.category_ids::text AS category_ids, w.fit_threshold_pct,
                    w.retention_days, w.max_options, w.contact_whatsapp, w.chat_catalog,
-                   w.catalog_words::text AS catalog_words, p.locale
+                   w.catalog_words::text AS catalog_words, w.compare_max, p.locale
             FROM planner_widgets w
             JOIN channels c ON c.id = w.channel_id
             LEFT JOIN agent_tenant_policies p ON p.tenant_id = w.tenant_id
@@ -59,6 +59,7 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
                     contactWhatsapp = rs.getString("contact_whatsapp"),
                     chatCatalog = rs.getBoolean("chat_catalog"),
                     catalogWords = textos(rs.getString("catalog_words")),
+                    compareMax = rs.getInt("compare_max"),
                 )
             }
             out
@@ -103,7 +104,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         jdbc.prepareStatement(
             """
             SELECT id, channel_id, tenant_id, budget, project_type, notes::text AS notes, active_letter, created_at, expires_at,
-                   photo_media_id, renders_used, marks::text AS marks
+                   photo_media_id, renders_used, marks::text AS marks, comparing::text AS comparing
             FROM planner_sessions WHERE id = ? AND channel_id = ? AND expires_at > now()
             """.trimIndent(),
         ) { st ->
@@ -122,12 +123,16 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
                 photoMediaId = rs.getString("photo_media_id"),
                 rendersUsed = rs.getInt("renders_used"),
                 marks = leer(rs.getString("marks"), Argument.of(PlannerMarks::class.java)),
+                comparing = leer(rs.getString("comparing"), Argument.listOf(String::class.java)).orEmpty(),
             ))
         }.firstOrNull()
 
     /**
-     * Guarda presupuesto, tipo y notas (los nulos se conservan) y renueva el
-     * vencimiento. Registra un evento por cada cosa que cambio.
+     * Guarda presupuesto, tipo, notas y lo que compara (los nulos se conservan)
+     * y renueva el vencimiento. Registra un evento por cada cosa que cambio.
+     * Al cambiar de producto queda activa la ultima propuesta de ese producto (ninguna, si no
+     * tiene): la del anterior no se borra y vuelve si lo elige otra vez.
+     * [sinTipo] quita el producto elegido; su propuesta tampoco se borra.
      */
     @Transactional
     open fun actualizar(
@@ -136,27 +141,37 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         projectType: String?,
         notes: Map<String, String>?,
         vence: Instant,
+        comparing: List<String>? = null,
+        sinTipo: Boolean = false,
     ) {
         jdbc.prepareStatement(
             """
-            UPDATE planner_sessions SET budget = coalesce(?, budget), project_type = coalesce(?, project_type),
-                   notes = coalesce(?::jsonb, notes), last_activity_at = now(), expires_at = ?
+            UPDATE planner_sessions SET budget = coalesce(?, budget),
+                   project_type = CASE WHEN ? THEN NULL ELSE coalesce(?, project_type) END,
+                   active_letter = CASE WHEN ? THEN NULL
+                       WHEN ? THEN (SELECT o.letter FROM planner_options o WHERE o.session_id = planner_sessions.id AND o.project_type = ? ORDER BY o.id DESC LIMIT 1)
+                       ELSE active_letter END,
+                   notes = coalesce(?::jsonb, notes), comparing = coalesce(?::jsonb, comparing), last_activity_at = now(), expires_at = ?
             WHERE id = ?
             """.trimIndent(),
         ) { st ->
             if (budget == null) st.setNull(1, Types.NUMERIC) else st.setBigDecimal(1, budget)
-            st.setString(2, projectType)
-            st.setString(3, notes?.let { json.writeValueAsString(it) })
-            st.setTimestamp(4, Timestamp.from(vence))
-            st.setString(5, actual.id)
+            st.setBoolean(2, sinTipo)
+            st.setString(3, projectType)
+            st.setBoolean(4, sinTipo)
+            st.setBoolean(5, projectType != null && projectType != actual.projectType)
+            st.setString(6, projectType)
+            st.setString(7, notes?.let { json.writeValueAsString(it) })
+            st.setString(8, comparing?.let { json.writeValueAsString(it) })
+            st.setTimestamp(9, Timestamp.from(vence))
+            st.setString(10, actual.id)
             st.executeUpdate()
         }
         if (budget != null && (actual.budget == null || budget.compareTo(actual.budget) != 0)) {
             evento(actual.id, EV_PRESUPUESTO, mapOf("from" to actual.budget, "to" to budget))
         }
-        if (projectType != null && projectType != actual.projectType) {
-            evento(actual.id, EV_TIPO, mapOf("from" to actual.projectType, "to" to projectType))
-        }
+        val tipo = if (sinTipo) null else projectType ?: actual.projectType
+        if (tipo != actual.projectType) evento(actual.id, EV_TIPO, mapOf("from" to actual.projectType, "to" to tipo))
         if (notes != null && notes != actual.notes) evento(actual.id, EV_NOTA, mapOf("notes" to notes))
     }
 
@@ -226,12 +241,12 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
     open fun activar(sessionId: String, letra: String, vence: Instant): Boolean {
         val n = jdbc.prepareStatement(
             """
-            UPDATE planner_sessions SET active_letter = ?, last_activity_at = now(), expires_at = ?
-            WHERE id = ? AND EXISTS (SELECT 1 FROM planner_options o WHERE o.session_id = ? AND o.letter = ?)
+            UPDATE planner_sessions s SET active_letter = o.letter, project_type = o.project_type, last_activity_at = now(), expires_at = ?
+            FROM planner_options o
+            WHERE s.id = ? AND o.session_id = s.id AND o.letter = ?
             """.trimIndent(),
         ) { st ->
-            st.setString(1, letra); st.setTimestamp(2, Timestamp.from(vence)); st.setString(3, sessionId)
-            st.setString(4, sessionId); st.setString(5, letra)
+            st.setTimestamp(1, Timestamp.from(vence)); st.setString(2, sessionId); st.setString(3, letra)
             st.executeUpdate()
         }
         if (n > 0) evento(sessionId, EV_ACTIVA, mapOf("letter" to letra))

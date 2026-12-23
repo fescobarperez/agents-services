@@ -5,6 +5,7 @@ import com.erp_maya.agent.channel.planner.PlannerFixtures.q
 import com.erp_maya.agent.erp.client.ErpDePruebas
 import com.erp_maya.agent.erp.domain.CatalogCategory
 import com.erp_maya.agent.erp.domain.CatalogProduct
+import com.erp_maya.agent.erp.domain.ProductSummary
 import com.erp_maya.agent.model.domain.ModelCompletion
 import com.erp_maya.agent.model.domain.ModelUsage
 import com.erp_maya.agent.model.domain.ToolInvocation
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.net.URLDecoder
 import javax.sql.DataSource
 import kotlin.random.Random
 
@@ -195,6 +197,77 @@ class PlannerCatalogoChatTest {
         val resultado = modelo.recibidos[1].messages.last().content.orEmpty()
         assertTrue(resultado.contains("no muestra el catálogo en el chat"), resultado)
         assertTrue(resultado.contains("Deck de Pino"), resultado)
+    }
+
+    @Test
+    fun `cuantos productos se comparan se cambia en la consola y llega al widget`() {
+        assertEquals(3, admin.view(TENANT).plannerWidgets.single().compareMax)
+        assertEquals(3, planner.config(llave, ORIGEN).compareMax)
+        admin.updatePlannerWidget(TENANT, canal, mapOf("compareMax" to 2))
+        assertEquals(2, admin.view(TENANT).plannerWidgets.single().compareMax)
+        assertEquals(2, planner.config(llave, ORIGEN).compareMax)
+    }
+
+    @Test
+    fun `comparar no elige ninguno y Tino sabe cuales esta viendo`() {
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, null))
+        // Uno que ya no esta en el catalogo y uno repetido se descartan sin error.
+        val estado = planner.actualizar(llave, ORIGEN, s.session,
+            PlannerUpdateIn(compare = listOf("p$P_COLONIAL", "p999999", "p$P_MODERNA", "p$P_COLONIAL")))
+        assertNull(estado.projectType, "apartar para ver no elige")
+
+        modelo.programar(texto("La moderna es de aluminio."))
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "¿Cuál dura más?"))
+        val prompt = modelo.recibidos.first().messages.joinToString("\n") { it.content.orEmpty() }
+        assertTrue(prompt.contains("Productos que aparto para comparar"), prompt)
+        assertTrue(prompt.contains("Pérgola Corredor Colonial (p$P_COLONIAL): Corredor techado con vigas de madera."), prompt)
+        assertTrue(prompt.contains("Pérgola Moderna (p$P_MODERNA)"), prompt)
+        assertTrue(prompt.contains("Todavia no elige"), prompt)
+
+        // Elige uno: sigue viendo los otros, pero ya no se le pide elegir. Vacia la lista: ya no compara.
+        assertEquals("p$P_MODERNA", planner.actualizar(llave, ORIGEN, s.session, PlannerUpdateIn(projectType = "p$P_MODERNA")).projectType)
+        modelo.limpiar()
+        modelo.programar(texto("¿Qué medidas tiene?"), texto("Claro."))
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Me interesa: Pérgola Moderna"))
+        val elegido = modelo.recibidos.first().messages.joinToString("\n") { it.content.orEmpty() }
+        assertTrue(elegido.contains("Productos que aparto para comparar"), elegido)
+        assertFalse(elegido.contains("Todavia no elige"), elegido)
+        planner.actualizar(llave, ORIGEN, s.session, PlannerUpdateIn(compare = emptyList()))
+        chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Gracias"))
+        assertFalse(modelo.recibidos[1].messages.joinToString("\n") { it.content.orEmpty() }.contains("Productos que aparto para comparar"))
+    }
+
+    @Test
+    fun `cambiar de producto o quitarlo cambia de propuesta sin borrar ninguna`() {
+        erp.productos[P_COLONIAL] = ProductSummary(P_COLONIAL, "MV-P1", "Pérgola Corredor Colonial", q("950.00"), "m²")
+        admin.updatePlannerWidget(TENANT, canal, mapOf("contactWhatsapp" to "50212345678"))
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(q("20000"), "p$P_COLONIAL"))
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(params = mapOf("ancho" to q("4"), "profundidad" to q("3"))))
+        fun cambiar(u: PlannerUpdateIn) = planner.actualizar(llave, ORIGEN, s.session, u)
+
+        // Otro producto: su propuesta aun no existe y la del anterior deja de verse (tampoco va al asesor).
+        val moderna = cambiar(PlannerUpdateIn(projectType = "p$P_MODERNA"))
+        assertEquals("p$P_MODERNA", moderna.projectType)
+        assertNull(moderna.activeOption)
+        assertEquals(listOf("A"), moderna.options.map { it.letter })
+        val mensaje = URLDecoder.decode(moderna.contact!!.whatsappUrl, "UTF-8")
+        assertTrue(mensaje.contains("Pérgola Moderna"), mensaje)
+        assertFalse(mensaje.contains("Colonial"), mensaje)
+        // De vuelta al primero: vuelve su propuesta. Elegir el mismo no la cambia.
+        assertEquals("A", cambiar(PlannerUpdateIn(projectType = "p$P_COLONIAL")).activeOption)
+        assertEquals("A", cambiar(PlannerUpdateIn(projectType = "p$P_COLONIAL")).activeOption)
+
+        val quitado = cambiar(PlannerUpdateIn(clearProject = true))
+        assertNull(quitado.projectType)
+        assertNull(quitado.activeOption)
+        assertNull(quitado.contact, "sin producto elegido no hay nada que contarle al asesor")
+        assertEquals(listOf("A"), quitado.options.map { it.letter }, "la propuesta se conserva")
+        // Volver a esa propuesta devuelve tambien su producto.
+        val devuelta = planner.activar(llave, ORIGEN, s.session, "A")
+        assertEquals("A", devuelta.activeOption)
+        assertEquals("p$P_COLONIAL", devuelta.projectType)
+        // Si en la misma llamada elige otro, manda el elegido.
+        assertEquals("p$P_DECK", cambiar(PlannerUpdateIn(projectType = "p$P_DECK", clearProject = true)).projectType)
     }
 
     private fun ejecutar(sql: String) {

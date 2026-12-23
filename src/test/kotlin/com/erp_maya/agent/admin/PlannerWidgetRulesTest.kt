@@ -121,6 +121,20 @@ class PlannerWidgetRulesTest {
     }
 
     @Test
+    fun `cuantos productos se comparan sale de la consola, tres si no lo dice`() {
+        val (nuevo, f) = PlannerWidgetRules.validar(valido, null)
+        assertTrue(f.isEmpty(), f.toString())
+        assertEquals(3, nuevo!!.compareMax)
+        val (uno, f2) = PlannerWidgetRules.validar(mapOf("compareMax" to 1), nuevo)
+        assertTrue(f2.isEmpty(), f2.toString())
+        assertEquals(1, uno!!.compareMax)
+        assertEquals(1, PlannerWidgetRules.validar(mapOf("maxOptions" to 5), uno).first!!.compareMax, "se conserva si no viene")
+        listOf(0, PlannerWidgetRules.MAX_COMPARAR + 1, "varios", null).forEach {
+            assertNotNull(errores(mapOf("compareMax" to it))["compareMax"], "$it")
+        }
+    }
+
+    @Test
     fun `el catalogo en el chat se enciende o apaga y sus palabras se limpian`() {
         val (nuevo, f) = PlannerWidgetRules.validar(valido, null)
         assertTrue(f.isEmpty(), f.toString())

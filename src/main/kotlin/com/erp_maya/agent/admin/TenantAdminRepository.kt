@@ -79,6 +79,7 @@ data class PlannerWidgetRow(
     val active: Boolean,
     val chatCatalog: Boolean,
     val catalogWordsJson: String,
+    val compareMax: Int,
     /** El agente de la empresa que lo atiende hoy (la conversacion de la fase 2 y su modelo de imagenes). */
     val tenantAgentId: Long?,
     val createdAt: Instant,
@@ -261,7 +262,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
                    w.title, w.accent_color, w.lang, w.project_types::text AS project_types,
                    w.category_ids::text AS category_ids, w.fit_threshold_pct,
                    w.retention_days, w.max_options, w.contact_whatsapp, c.is_active, w.created_at,
-                   w.chat_catalog, w.catalog_words::text AS catalog_words,
+                   w.chat_catalog, w.catalog_words::text AS catalog_words, w.compare_max,
                    (SELECT ca.tenant_agent_id FROM channel_agents ca
                      WHERE ca.channel_id = c.id AND ca.tenant_id = w.tenant_id AND ca.audience = 'cliente'
                        AND now() >= ca.valid_from AND now() < coalesce(ca.valid_to, 'infinity'::timestamptz)
@@ -289,6 +290,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
                 active = rs.getBoolean("is_active"),
                 chatCatalog = rs.getBoolean("chat_catalog"),
                 catalogWordsJson = rs.getString("catalog_words"),
+                compareMax = rs.getInt("compare_max"),
                 tenantAgentId = largoONulo(rs, "tenant_agent_id"),
                 createdAt = rs.getTimestamp("created_at").toInstant(),
             )
@@ -307,8 +309,8 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             """
             INSERT INTO planner_widgets (channel_id, tenant_id, name, public_key, allowed_origins, title, accent_color, lang,
                                          project_types, fit_threshold_pct, retention_days, max_options, contact_whatsapp, category_ids,
-                                         chat_catalog, catalog_words)
-            VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb)
+                                         chat_catalog, catalog_words, compare_max)
+            VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?)
             """.trimIndent(),
         ) { st ->
             st.setLong(1, id); st.setLong(2, tenantId); st.setString(3, d.name); st.setString(4, llave)
@@ -316,6 +318,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             st.setString(9, typesJson); st.setBigDecimal(10, d.fitThresholdPct)
             st.setInt(11, d.retentionDays); st.setInt(12, d.maxOptions); st.setString(13, d.contactWhatsapp)
             st.setString(14, categoriesJson); st.setBoolean(15, d.chatCatalog); st.setString(16, wordsJson)
+            st.setInt(17, d.compareMax)
             st.executeUpdate()
         }
         return id
@@ -328,7 +331,8 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             """
             UPDATE planner_widgets SET name = ?, allowed_origins = ?::jsonb, title = ?, accent_color = ?, lang = ?,
                    project_types = ?::jsonb, fit_threshold_pct = ?, retention_days = ?, max_options = ?,
-                   contact_whatsapp = ?, category_ids = ?::jsonb, chat_catalog = ?, catalog_words = ?::jsonb, updated_at = now()
+                   contact_whatsapp = ?, category_ids = ?::jsonb, chat_catalog = ?, catalog_words = ?::jsonb,
+                   compare_max = ?, updated_at = now()
             WHERE channel_id = ?
             """.trimIndent(),
         ) { st ->
@@ -336,7 +340,7 @@ open class TenantAdminRepository(private val jdbc: JdbcOperations) {
             st.setString(5, d.lang); st.setString(6, typesJson); st.setBigDecimal(7, d.fitThresholdPct)
             st.setInt(8, d.retentionDays); st.setInt(9, d.maxOptions); st.setString(10, d.contactWhatsapp)
             st.setString(11, categoriesJson); st.setBoolean(12, d.chatCatalog); st.setString(13, wordsJson)
-            st.setLong(14, channelId)
+            st.setInt(14, d.compareMax); st.setLong(15, channelId)
             st.executeUpdate()
         }
         jdbc.prepareStatement("UPDATE channels SET label = ? WHERE id = ?") { st ->

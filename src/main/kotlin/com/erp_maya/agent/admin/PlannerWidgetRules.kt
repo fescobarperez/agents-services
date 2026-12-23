@@ -1,5 +1,6 @@
 package com.erp_maya.agent.admin
 
+import com.erp_maya.agent.channel.planner.COMPARAR_DEFECTO
 import com.erp_maya.agent.channel.planner.PlannerBudget
 import com.erp_maya.agent.channel.planner.PlannerSpecs
 import com.erp_maya.agent.channel.planner.ProjectType
@@ -19,6 +20,8 @@ object PlannerWidgetRules {
     const val MAX_CATEGORIAS = 12
     const val MAX_PALABRAS = 30
     const val LARGO_PALABRA = 40
+    /** Mas miniaturas ya no caben en un telefono ni ayudan a decidir. */
+    const val MAX_COMPARAR = 5
     val UMBRAL_MIN = BigDecimal("50")
     val UMBRAL_MAX = BigDecimal("100")
 
@@ -41,12 +44,14 @@ object PlannerWidgetRules {
         val chatCatalog: Boolean = true,
         /** Frases que, en el mensaje que envia el visitante, abren ese catalogo. */
         val catalogWords: List<String> = emptyList(),
+        /** Cuantos productos del catalogo puede apartar el visitante para compararlos (1 = sin comparar). */
+        val compareMax: Int = COMPARAR_DEFECTO,
     )
 
     /**
      * Valida {name, allowedOrigins, title, accentColor, lang, projectTypes,
      * categoryIds, fitThresholdPct, retentionDays, maxOptions, contactWhatsapp,
-     * chatCatalog, catalogWords}. En una
+     * chatCatalog, catalogWords, compareMax}. En una
      * edicion (`actual`), lo que no venga se conserva. Hace falta al menos una
      * categoria o un tipo de proyecto.
      */
@@ -108,10 +113,11 @@ object PlannerWidgetRules {
             Parse.bool(body["chatCatalog"]) ?: run { f["chatCatalog"] = "Valor inválido"; true }
         } else actual?.chatCatalog ?: true
         val palabras = if (body.containsKey("catalogWords")) palabras(body["catalogWords"], f) else actual?.catalogWords.orEmpty()
+        val comparar = entero("compareMax", actual?.compareMax ?: COMPARAR_DEFECTO, 1..MAX_COMPARAR, "Entre 1 y $MAX_COMPARAR productos")
 
         return if (f.isEmpty()) {
             Draft(nombre!!, origenes, titulo, color?.uppercase(), idioma, tipos, umbral, retencion, opciones, whatsapp, categorias,
-                catalogoEnChat, palabras) to f
+                catalogoEnChat, palabras, comparar) to f
         } else {
             null to f
         }

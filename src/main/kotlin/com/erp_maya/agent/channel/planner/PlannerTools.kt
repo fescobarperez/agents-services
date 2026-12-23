@@ -304,6 +304,9 @@ open class PlannerAgentContext(private val planner: PlannerService) : ContextoDe
         val categorias = if (w.categoryIds.isEmpty()) emptyList() else planner.categoriasVisibles(w)
         // Solo si la tiene concedida (consola) y la empresa deja ver el catalogo en el chat.
         val enPantalla = w.chatCatalog && contexto.toolFor(PlannerTools.CATALOGO) != null
-        return PlannerPrompt.texto(w, s, planner.opciones(s), plantilla, WebCarts.moneda(w.locale), planner.limiteRenders(w), tipo, categorias, enPantalla)
+        val comparando = s.comparing.mapNotNull { c -> runCatching { planner.tipoProyecto(w, c) }.getOrNull() }
+        return PlannerPrompt.texto(
+            w, s, planner.opciones(s), plantilla, WebCarts.moneda(w.locale), planner.limiteRenders(w), tipo, categorias, enPantalla, comparando,
+        )
     }
 }

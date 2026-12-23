@@ -66,3 +66,5 @@ databaseChangeLog:
       file: db/changelog/changes/30-herramientas-por-canal.yaml
   - include:
       file: db/changelog/changes/31-lecturas-internas-con-clientes.yaml
+  - include:
+      file: db/changelog/changes/32-planificador-comparar.yaml

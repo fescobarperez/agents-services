@@ -32,6 +32,8 @@ object PlannerPrompt {
         categorias: List<PlannerCategoryView> = emptyList(),
         /** Puede poner el catalogo en pantalla (planificador.catalogo concedida y el catalogo en el chat encendido). */
         catalogoEnPantalla: Boolean = false,
+        /** Los productos que aparto para compararlos (resueltos, en el orden en que los ve). */
+        comparando: List<ProjectType> = emptyList(),
     ): String = buildString {
         val conContacto = w.contactWhatsapp != null
         val m = { v: BigDecimal -> dinero(v, currency) }
@@ -44,6 +46,14 @@ object PlannerPrompt {
         appendLine("- Proyecto elegido: ${tipo?.let { "${it.label} (${it.code})" + (it.unit?.let { u -> ", se vende por $u" } ?: "") } ?: "aun no elige"}.$fijos$deLista")
         tipo?.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
             appendLine("- De que se trata (ficha del producto): ${it.replace(Regex("\\s+"), " ").take(LARGO_FICHA)}")
+        }
+        if (comparando.size > 1 || (comparando.isNotEmpty() && tipo == null)) {
+            appendLine("- Productos que aparto para comparar, en ese orden (los ve uno por uno; solo uno puede quedar elegido): " +
+                comparando.joinToString("; ") { p ->
+                    "${p.label} (${p.code})" + (p.description?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.replace(Regex("\\s+"), " ").take(LARGO_COMPARADO)}" } ?: "")
+                } + "." +
+                (if (tipo == null) " Todavia no elige: si pregunta, ayudalo a decidir entre ellos; no pidas medidas ni armes la propuesta hasta que elija. " +
+                    "Lo elige con el boton «Elegir este» o si te dice cual (marcalo con planificador.producto)." else ""))
         }
         if (s.notes.isNotEmpty()) appendLine("- Notas: ${s.notes.entries.joinToString("; ") { "${it.key}=${it.value}" }}")
         if (opciones.isEmpty()) {
@@ -182,4 +192,6 @@ object PlannerPrompt {
 
     /** Hasta donde se copia la ficha del producto en el prompt de cada turno. */
     private const val LARGO_FICHA = 700
+    /** Lo mismo para cada producto que compara: son varios. */
+    private const val LARGO_COMPARADO = 220
 }

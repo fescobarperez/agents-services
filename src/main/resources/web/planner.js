@@ -91,6 +91,19 @@
       imageDrop: 'Arrastra una imagen aquí o toca para elegirla', imageFormats: 'JPG, PNG o WEBP', imageChange: 'Cambiar imagen',
       imageStart: 'Empezar a planificar', imageUploading: 'Subiendo tu imagen…',
       imageBad: 'No pude leer esa imagen. Prueba con una foto JPG, PNG o WEBP.',
+      pickTitle: 'Elige un producto del catálogo', pickHint: 'Después lo ajustamos a tus medidas y a tu presupuesto.',
+      pickCats: 'Categorías', pickAll: 'Todo el catálogo', pickResults: 'Resultados para «{q}»',
+      pickNone: 'Elige un producto para continuar', pickNext: 'Siguiente', pickOpening: 'Abriendo…', pickZoom: 'Ver la foto de {p}',
+      pickTitleN: 'Elige hasta {n} productos', pickHintN: 'Los ves uno por uno en tu diseño y te quedas con el que más te guste.',
+      pickNoneN: 'Marca un producto, o hasta {n} para compararlos', pickCount: '{u} de {n}', pickLater: 'En tu diseño eliges con cuál te quedas.',
+      pickMax: 'Puedes comparar hasta {n} productos. Quita uno para agregar otro.', pickRemove: 'Quitar {p}', pickDone: 'Listo',
+      cmpLabel: 'Productos que estás comparando', cmpSee: 'Ver {p}', cmpChosen: 'Elegido', cmpChoose: 'Elegir este', cmpAdd: 'Agregar', cmpAddLong: 'Agregar otro producto para comparar',
+      cmpNoPhoto: 'Este producto aún no tiene foto',
+      cmpHello: 'Apartaste {n} productos. Míralos con las miniaturas y toca «Elegir este» en el que más te guste. Si dudas entre ellos, pregúntame.',
+      cmpHelloOne: 'Este es el producto que apartaste. Toca «Elegir este» para armar tu propuesta o agrega otros para comparar.',
+      cmpHelloNone: 'Agrega un producto del catálogo para empezar, o cuéntame qué te gustaría construir.',
+      cmpPlaceholder: 'Pregunta por estos productos…',
+      cmpDropTitle: '¿Quitar {p}?', cmpDropBody: 'Es el producto que elegiste: su propuesta deja de verse. Si lo eliges otra vez, vuelve.', cmpDropYes: 'Quitar',
       catTitle: 'Del catálogo', catAll: 'Ver todo', catClose: 'Cerrar el catálogo', catOpen: 'Ver el catálogo', catSearch: 'Buscar en el catálogo', catNone: 'Nada coincide con «{q}»', pickMsg: 'Me interesa: {p}',
     },
     en: {
@@ -152,6 +165,19 @@
       imageDrop: 'Drag an image here or tap to choose one', imageFormats: 'JPG, PNG or WEBP', imageChange: 'Change image',
       imageStart: 'Start planning', imageUploading: 'Uploading your image…',
       imageBad: 'That image could not be read. Try a JPG, PNG or WEBP photo.',
+      pickTitle: 'Choose a product from the catalog', pickHint: 'Next we fit it to your measures and your budget.',
+      pickCats: 'Categories', pickAll: 'Full catalog', pickResults: 'Results for “{q}”',
+      pickNone: 'Choose a product to continue', pickNext: 'Next', pickOpening: 'Opening…', pickZoom: 'View the photo of {p}',
+      pickTitleN: 'Choose up to {n} products', pickHintN: 'You see them one by one in your design and keep the one you like most.',
+      pickNoneN: 'Pick one product, or up to {n} to compare them', pickCount: '{u} of {n}', pickLater: 'You choose which one to keep in your design.',
+      pickMax: 'You can compare up to {n} products. Remove one to add another.', pickRemove: 'Remove {p}', pickDone: 'Done',
+      cmpLabel: 'Products you are comparing', cmpSee: 'See {p}', cmpChosen: 'Chosen', cmpChoose: 'Choose this one', cmpAdd: 'Add', cmpAddLong: 'Add another product to compare',
+      cmpNoPhoto: 'This product has no photo yet',
+      cmpHello: 'You set aside {n} products. Look at them with the thumbnails and tap “Choose this one” on your favorite. If you are torn between them, ask me.',
+      cmpHelloOne: 'This is the product you set aside. Tap “Choose this one” to build your proposal, or add others to compare.',
+      cmpHelloNone: 'Add a product from the catalog to start, or tell me what you would like to build.',
+      cmpPlaceholder: 'Ask about these products…',
+      cmpDropTitle: 'Remove {p}?', cmpDropBody: 'It is the product you chose: its proposal will no longer show. If you choose it again, it comes back.', cmpDropYes: 'Remove',
       catTitle: 'From the catalog', catAll: 'See all', catClose: 'Close the catalog', catOpen: 'Browse the catalog', catSearch: 'Search the catalog', catNone: 'Nothing matches “{q}”', pickMsg: 'I’m interested in: {p}',
     },
   }[LANG];
@@ -187,6 +213,16 @@
    * sube como foto del diseño antes de abrir el planificador.
    */
   var pasoImagen = false, imagen = null, errorImagen = null, subiendo = false;
+  /**
+   * Con catálogo también hay un paso más: el catálogo a todo el ancho, por
+   * categorías, para elegir el producto antes de abrir el planificador.
+   * `cat` null: todo el catálogo. `marcados`: los que aparta (hasta
+   * config.compareMax). `agregando`: ya está en el planificador y abrió el
+   * catálogo para sumar otros. `fichas`: la tarjeta de cada producto, que se
+   * conserva entre repintados (no se vuelven a pedir las fotos).
+   */
+  var pasoCatalogo = false;
+  var vitrina = { cat: null, marcados: [], agregando: false, tope: false, abriendo: false, error: null, fichas: {}, vista: null };
   /** La plantilla de cada producto (/types/{code}): de ahí salen sus medidas por defecto. */
   var tipos = {}, pidiendoTipo = {};
   /**
@@ -640,6 +676,114 @@
     '.link{background:none;border:0;padding:0;color:var(--c);font-weight:700;font-size:14px;flex:none}',
     '.serr{color:var(--bad);background:var(--bad-bg);border-radius:12px;padding:10px 14px;font-size:14px;text-align:left}',
     '.step .primary{align-self:center;min-width:240px}.step .primary:disabled{opacity:.45;cursor:default;filter:none}',
+    // Paso del catálogo: a todo el ancho y alto del bloque. Categorías a la izquierda, productos
+    // con foto grande a la derecha y, abajo, siempre a la vista, lo elegido y «Siguiente».
+    '.vit{display:flex;flex-direction:column;height:690px;text-align:left}',
+    // En pantallas altas crece, dejando a la vista su encabezado, el pie y el menú del sitio.
+    '@media (min-height:880px){.vit{height:min(100vh - 200px,900px)}}',
+    '.vit-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;padding:18px 28px 20px;border-bottom:1px solid var(--line)}',
+    '.vit-cab .tx{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}',
+    '.vit h3{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25;outline:0}',
+    '.vit .sub{margin:0;max-width:none}',
+    '.vit .busca{flex:0 1 340px;margin:0;height:44px;padding:0 16px}.vit .busca input{font-size:15px}',
+    '.vit-cuerpo{flex:1;min-height:0;display:grid;grid-template-columns:248px minmax(0,1fr)}',
+    '.vit-cats{display:flex;flex-direction:column;gap:2px;padding:20px 14px;border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:thin}',
+    '.vit-cats .lbl{padding:0 12px}',
+    '.vcat{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;flex:none;text-align:left;background:none;border:0;border-radius:10px;padding:10px 12px;color:var(--ink);font-size:14px;line-height:1.3}',
+    '.vcat i{font-style:normal;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}',
+    '.vcat:hover{background:var(--soft)}.vcat:focus-visible{outline:2px solid var(--c);outline-offset:-2px}',
+    '.vcat.on{background:var(--c-soft);color:var(--c);font-weight:700}.vcat.on i{color:var(--c)}',
+    '.vit-lista{min-width:0;overflow-y:auto;scrollbar-width:thin;padding:22px 28px 28px}',
+    '.vsec+.vsec{margin-top:34px}',
+    '.vsec h4{display:flex;align-items:baseline;gap:8px;margin:0 0 14px;font-size:17px;font-weight:700;line-height:1.3}',
+    '.vsec h4 i{font-style:normal;font-size:13px;font-weight:400;color:var(--muted)}',
+    '.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:20px}',
+    '.ficha{position:relative;display:flex;min-width:0}',
+    '.ficha .fp{flex:1;min-width:0;display:flex;flex-direction:column;text-align:left;padding:0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;color:var(--ink);transition:border-color .15s,box-shadow .2s}',
+    '.ficha .fp:hover:not(:disabled){border-color:var(--c-mid);box-shadow:0 10px 24px rgba(31,27,23,.1)}',
+    '.ficha .fp:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
+    '.ficha.on .fp{border-color:var(--c);box-shadow:0 0 0 2px var(--c),0 10px 24px rgba(31,27,23,.12)}',
+    // La foto en 3:2, como vienen del catálogo: se ven completas.
+    '.ficha .ff{display:block;aspect-ratio:3/2;overflow:hidden;background:linear-gradient(135deg,#dfe7ee,#efe6d8)}',
+    '.ficha .ff img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .35s}',
+    '.ficha .fp:hover .ff img{transform:scale(1.03)}',
+    '.ficha .ft{flex:1;display:flex;flex-direction:column;gap:5px;padding:14px 16px 16px}',
+    '.ficha .ft b{font-size:15px;line-height:1.3;overflow-wrap:anywhere}',
+    '.ficha .ft small{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '.ficha .ft .fpr{margin-top:auto;padding-top:6px;font-size:14px;font-weight:700;color:var(--c)}.ficha .ft .fpr.tbd{font-weight:400;font-size:13px;color:var(--muted)}',
+    '.ficha .fk{position:absolute;top:12px;left:12px;width:30px;height:30px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;box-shadow:0 0 0 3px #fff;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .15s,transform .15s}',
+    '.ficha .fk svg{width:17px;height:17px}.ficha.on .fk{opacity:1;transform:none}',
+    '.ficha .fz{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;padding:0;background:rgba(31,27,23,.62);color:#fff;font-size:17px;line-height:1;opacity:0;transition:opacity .15s,background .15s}',
+    '.ficha:hover .fz,.ficha .fz:focus-visible{opacity:1}.ficha .fz:hover{background:rgba(31,27,23,.9)}.ficha .fz:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
+    '@media (hover:none){.ficha .fz{opacity:1}}',
+    // ── comparar en el planificador: miniaturas de los apartados y la ficha del que está viendo ──
+    // Sobre el escenario, abajo a la izquierda (el chat flota a la derecha); en contenedores
+    // angostos, entre la foto y el chat. Las miniaturas no se mueven al cambiar de producto.
+    '.comp{display:flex;flex-direction:column;gap:10px;min-width:0}.comp[hidden]{display:none}',
+    '.minis{display:flex;flex-wrap:wrap;gap:10px}',
+    '.mini{position:relative;flex:none}',
+    '.mini .ver{display:block;width:84px;height:58px;padding:0;border:2px solid #fff;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#dfe7ee,#efe6d8);box-shadow:0 2px 8px rgba(31,27,23,.22);transition:box-shadow .15s}',
+    '.mini .ver img{display:block;width:100%;height:100%;object-fit:cover}',
+    '.mini .ver:hover{box-shadow:0 0 0 2px var(--c-mid),0 2px 8px rgba(31,27,23,.22)}.mini .ver:focus-visible{outline:2px solid var(--c);outline-offset:3px}',
+    '.mini.on .ver{box-shadow:0 0 0 3px var(--c),0 2px 8px rgba(31,27,23,.22)}',
+    // El elegido, con su palomita: uno solo.
+    '.mini .ok{position:absolute;left:5px;bottom:5px;width:22px;height:22px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;box-shadow:0 0 0 2px #fff;pointer-events:none}.mini .ok svg{width:13px;height:13px}',
+    '.mini .x{position:absolute;top:-8px;right:-8px;width:24px;height:24px;border:2px solid #fff;border-radius:50%;padding:0;background:var(--ink);color:#fff;font-size:14px;line-height:1;display:grid;place-items:center}',
+    ".mini .x::after{content:'';position:absolute;inset:-7px}.mini .x:hover:not(:disabled){background:var(--c);color:var(--on)}.mini .x:focus-visible{outline:2px solid var(--c);outline-offset:1px}.mini .x:disabled{opacity:.5;cursor:default}",
+    '.mas{flex:none;width:84px;height:58px;border:1.5px dashed var(--c);border-radius:12px;padding:0;background:rgba(255,255,255,.94);color:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:700;line-height:1.2}',
+    '.mas i{font-style:normal;font-weight:400;font-size:20px;line-height:1}.mas:hover:not(:disabled){background:var(--c-soft)}.mas:focus-visible{outline:2px solid var(--c);outline-offset:2px}.mas:disabled{opacity:.55;cursor:default}',
+    '.visto{display:flex;flex-direction:column;gap:4px;background:#fff;border-radius:16px;padding:14px 16px 16px;text-align:left;box-shadow:0 6px 22px rgba(31,27,23,.18)}',
+    '.visto b{font-size:17px;line-height:1.3;overflow-wrap:anywhere}',
+    '.visto small{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
+    '.visto .fpr{font-size:14px;font-weight:700;color:var(--c)}.visto .fpr.tbd{font-weight:400;font-size:13px;color:var(--muted)}',
+    '.visto .primary{margin-top:8px;padding:10px 20px;font-size:14px}.visto .primary:disabled{opacity:.55;cursor:default;filter:none}.visto .primary:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
+    // Sin escenario (el planificador no hace renders), la foto va en la ficha.
+    '.visto .vf{display:block;width:100%;aspect-ratio:3/2;max-height:220px;object-fit:cover;border-radius:10px;margin-bottom:6px;cursor:zoom-in}',
+    '@container (min-width:820px){',
+    '.center.con-render>.comp{position:absolute;z-index:2;left:38px;bottom:38px;width:376px;max-width:calc(100% - clamp(380px,46%,600px) - 90px);flex-direction:column-reverse;gap:16px}',
+    // La etiqueta del render estaba en esa esquina: sube, debajo de la píldora del precio.
+    '.center.con-comp .render .tag:not(.arriba){top:14px;bottom:auto}.center.con-comp .render.con-pildora .tag:not(.arriba){top:52px}',
+    '.center:not(.con-render)>.comp{transition:margin-left .26s ease}.body.con-cajon>.center:not(.con-render)>.comp{margin-left:304px}',
+    '.body.con-cajon>.center.con-render>.comp{visibility:hidden}',
+    // Ahí la ficha va acostada: la foto a la izquierda, completa, y el chat conserva su alto.
+    '.visto.con-foto{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto 1fr auto;column-gap:20px;align-items:start;justify-items:start}',
+    '.visto.con-foto .vf{grid-row:1/-1;margin:0}.visto.con-foto>:not(.vf){grid-column:2}.visto.con-foto .primary{min-width:200px}}',
+    '@container (max-width:819px){.visto{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:12px 14px;border:1px solid var(--line);box-shadow:none}',
+    '.visto b{font-size:15px}.visto small{grid-row:3;grid-column:1/-1;margin-top:4px;-webkit-line-clamp:2}.visto .primary{grid-column:2;grid-row:1/3;margin-top:0;white-space:nowrap}.visto .vf{grid-column:1/-1;grid-row:1}.visto.con-foto .primary{grid-row:2/4}.visto.con-foto small{grid-row:4}',
+    '.minis{padding-top:4px}.mini .ver{border-color:var(--line);border-width:1px}}',
+    '@media (prefers-reduced-motion:reduce){.mini .ver,.center:not(.con-render)>.comp{transition:none}}',
+    // Mientras cargan: la silueta de las tarjetas.
+    '.fsil{border-radius:16px;border:1px solid var(--line);background:#fff;overflow:hidden}.fsil::before{content:"";display:block;aspect-ratio:3/2;background:var(--soft)}.fsil::after{content:"";display:block;height:14px;width:60%;margin:18px 16px 46px;border-radius:7px;background:var(--soft)}',
+    '.vaviso{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;color:var(--muted);font-size:14px;margin:0}',
+    // El botón al centro (y a todo el ancho en el teléfono): en la esquina lo taparía el botón
+    // flotante de WhatsApp o de chat que suelen tener los sitios.
+    '.vit-pie{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:24px;padding:14px 28px;border-top:1px solid var(--line);background:#fff}',
+    '.vit-sel{min-width:0;display:flex;align-items:center;gap:14px;color:var(--muted);font-size:14px}',
+    '.vit-sel img,.vit-sel .ph{display:block;width:66px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:linear-gradient(135deg,#dfe7ee,#efe6d8)}',
+    // Los marcados, cada uno con su × para quitarlo sin buscarlo en la lista.
+    '.vmini{position:relative;flex:none}.vmini+.vmini{margin-left:-2px}',
+    '.vmini .x{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border:2px solid #fff;border-radius:50%;padding:0;background:var(--ink);color:#fff;font-size:13px;line-height:1;display:grid;place-items:center}',
+    ".vmini .x::after{content:'';position:absolute;inset:-7px}.vmini .x:hover{background:var(--c);color:var(--on)}.vmini .x:focus-visible{outline:2px solid var(--c);outline-offset:1px}",
+    '.vit-tope{grid-column:1/-1;margin:0;padding:8px 14px;border-radius:10px;background:var(--c-soft);color:var(--ink);font-size:14px;text-align:center}.vit-tope[hidden]{display:none}',
+    '.vit-sel .st{min-width:0;display:flex;flex-direction:column}',
+    '.vit-sel b{color:var(--ink);font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vit-sel small{font-size:13px}',
+    '.vit-sel .serr{padding:8px 12px}',
+    '.vit-pie .primary{min-width:240px;font-size:15px}.vit-pie .primary:disabled{opacity:.45;cursor:default;filter:none}',
+    '.vit-pie .primary:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
+    // Con dos o tres marcados y poco ancho, las miniaturas valen más que el texto.
+    '@container (max-width:1099px){.vit-sel .st.varios small{display:none}}',
+    '@media (prefers-reduced-motion:reduce){.ficha .fp,.ficha .ff img,.ficha .fk,.ficha .fz{transition:none}.ficha .fp:hover .ff img{transform:none}}',
+    // Angosto: las categorías en una fila que se desliza y los productos de dos en dos.
+    '@container (max-width:819px){.vit{height:86vh;height:86svh;min-height:520px;max-height:820px}',
+    '.vit-cab{flex-direction:column;align-items:stretch;gap:10px;padding:10px 16px 12px}.vit-cab .tx{gap:2px}.vit h3{font-size:19px}.vit .sub{display:none}.vit .busca{flex:none;height:42px}',
+    '.vit-cuerpo{display:flex;flex-direction:column}',
+    '.vit-cats{flex:none;flex-direction:row;gap:8px;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.vit-cats .lbl{display:none}',
+    '.vcat{width:auto;white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;gap:6px}.vcat.on{background:var(--c);border-color:var(--c);color:var(--on)}.vcat.on i{color:inherit;opacity:.8}',
+    '.vit-lista{flex:1;min-height:0;padding:16px}.vsec+.vsec{margin-top:26px}.vsec h4{font-size:16px;margin-bottom:10px}',
+    '.vgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ficha .ft{padding:10px 10px 12px}.ficha .ft b{font-size:14px}.ficha .ft small{display:none}.ficha .ft .fpr{padding-top:2px;font-size:13px}.ficha .ft .fpr.tbd{font-size:12px}',
+    '.ficha .fk{top:9px;left:9px;width:26px;height:26px}.ficha .fz{top:7px;right:7px;width:30px;height:30px;font-size:14px;background:rgba(31,27,23,.45)}',
+    '.vit-pie{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px 16px 12px}.vit-sel{gap:10px;font-size:13px}.vit-sel img,.vit-sel .ph{width:54px;height:36px;border-radius:6px}.vit-sel{min-height:44px}.vit-tope{font-size:13px;padding:7px 10px}',
+    '.vit-sel .st{flex:1;flex-direction:row;align-items:baseline;justify-content:space-between;gap:10px}.vit-sel b{font-size:14px;min-width:0}.vit-sel small{flex:none;font-size:12px}.vit-pie .primary{min-width:0}}',
     // Angosto: las formas de planificar en filas compactas (ícono a la izquierda), una debajo de otra.
     '@container (max-width:819px){.start,.step{min-height:0;padding:28px 16px;gap:22px}.start h3,.step h3{font-size:21px}.pick img{height:220px}.step .primary{align-self:stretch}',
     '.modes{gap:12px}.mode{flex-direction:row;align-items:flex-start;gap:14px;padding:16px;border-radius:18px}.prev{display:none}.mode .ic{display:grid;width:44px;height:44px}',
@@ -811,9 +955,10 @@
     ui.pill.setAttribute('aria-live', 'polite');
     ui.pill.hidden = true;
 
-    // Los pasos previos: cómo quiere planificar y, si es a partir de una imagen, cuál.
+    // Los pasos previos: cómo quiere planificar y, según eso, con qué imagen o qué producto.
     ui.start = el('div', 'start');
     ui.image = el('div', 'step');
+    ui.vitrina = el('div', 'vit');
     ui.stepFile = el('input');
     ui.stepFile.type = 'file';
     // Cualquier imagen que el navegador pueda abrir: se convierte a JPG antes de subirla.
@@ -864,6 +1009,14 @@
       ui.render = el('div', 'render empty');
       ui.render.setAttribute('aria-live', 'polite');
       center.appendChild(ui.render);
+    }
+    // Los productos que está comparando (con chat: sin él, el catálogo está siempre a la vista).
+    if (config.chat) {
+      ui.comp = el('div', 'comp');
+      ui.comp.setAttribute('role', 'group');
+      ui.comp.setAttribute('aria-label', T.cmpLabel);
+      ui.comp.hidden = true;
+      center.appendChild(ui.comp);
     }
     // El chat en su propio contenedor: mensajes, cambios rápidos, foto adjunta y donde se escribe.
     var chat = el('div', 'chat');
@@ -1006,12 +1159,13 @@
     pl.appendChild(head);
     pl.appendChild(ui.start);
     pl.appendChild(ui.image);
+    pl.appendChild(ui.vitrina);
     pl.appendChild(ui.stepFile);
     pl.appendChild(body);
     pl.appendChild(foot);
     if (ui.render) prepararArrastre();
     // Nada a la vista hasta saber qué paso toca (mostrar): sin parpadeos al cargar.
-    ui.start.hidden = ui.image.hidden = ui.body.hidden = ui.foot.hidden = ui.reset.hidden = ui.presu.hidden = true;
+    ui.start.hidden = ui.image.hidden = ui.vitrina.hidden = ui.body.hidden = ui.foot.hidden = ui.reset.hidden = ui.presu.hidden = true;
     root.appendChild(pl);
   }
 
@@ -1038,11 +1192,12 @@
     return !ui.cajon && local.mode !== 'chat' && local.mode !== 'image';
   }
 
-  /** Qué se ve: las formas de planificar, el paso de la imagen o el planificador. */
+  /** Qué se ve: las formas de planificar, el paso de la imagen o del catálogo, o el planificador. */
   function mostrar() {
-    var paso = local.mode ? 'plan' : pasoImagen ? 'image' : 'start';
+    var paso = pasoCatalogo ? 'catalog' : local.mode ? 'plan' : pasoImagen ? 'image' : 'start';
     ui.start.hidden = paso !== 'start';
     ui.image.hidden = paso !== 'image';
+    ui.vitrina.hidden = paso !== 'catalog';
     ui.body.hidden = paso !== 'plan';
     ui.foot.hidden = false;
     ui.fizq.hidden = paso !== 'plan';
@@ -1151,6 +1306,8 @@
       if (zona) zona.focus();
       return;
     }
+    // Sin categorías no hay catálogo que mostrar: directo al planificador.
+    if (m === 'catalog' && (config.categories || []).length) { abrirVitrina(); return; }
     local.mode = m;
     guardar();
     mostrar();
@@ -1271,11 +1428,548 @@
     });
   }
 
+  // ── el paso del catálogo ────────────────────────────────────────────────
+  /**
+   * Muestra el catálogo a todo el ancho para marcar los productos con los que se
+   * empieza o, con `agregar`, para sumar otros a los que ya compara en su diseño.
+   */
+  function abrirVitrina(agregar) {
+    pasoCatalogo = true;
+    vitrina.agregando = !!agregar;
+    if (agregar) vitrina.marcados = vistos().slice();
+    vitrina.error = null;
+    vitrina.tope = false;
+    cargarTodos();
+    armarVitrina();
+    mostrar();
+    pintarVitrina();
+    // El teléfono puede venir desplazado hasta la última tarjeta del inicio.
+    if (ui.vitrina.scrollIntoView) ui.vitrina.scrollIntoView({ block: 'nearest' });
+    ui.vitTitulo.focus({ preventScroll: true });
+  }
+
+  /** Lo que no cambia al filtrar: título, buscador, categorías y la barra de abajo. Se arma una vez. */
+  function armarVitrina() {
+    if (ui.vitLista) return;
+    var cab = el('div', 'vit-cab');
+    var tx = el('div', 'tx');
+    tx.appendChild(botonLibre('back', '← ' + T.back, function () {
+      if (vitrina.abriendo) return;
+      if (vitrina.agregando) { volverAlDiseno(); return; }
+      pasoCatalogo = false;
+      mostrar();
+      var tarjetaCat = ui.start.querySelector('[data-mode="catalog"]');
+      if (tarjetaCat) tarjetaCat.focus();
+    }));
+    ui.vitTitulo = el('h3', null, maxVistos() > 1 ? f(T.pickTitleN, { n: maxVistos() }) : T.pickTitle);
+    ui.vitTitulo.tabIndex = -1;
+    tx.appendChild(ui.vitTitulo);
+    tx.appendChild(el('p', 'sub', maxVistos() > 1 ? T.pickHintN : T.pickHint));
+    cab.appendChild(tx);
+    ui.buscaVit = crearBuscador(function () { pintarVitrina(); });
+    cab.appendChild(ui.buscaVit.caja);
+
+    var cuerpo = el('div', 'vit-cuerpo');
+    ui.vitCats = el('nav', 'vit-cats');
+    ui.vitCats.setAttribute('aria-label', T.pickCats);
+    ui.vitCats.appendChild(el('span', 'lbl', T.pickCats));
+    var cats = config.categories || [];
+    // Con una sola categoría, «todo el catálogo» y ella serían lo mismo.
+    [{ id: null, name: T.pickAll }].concat(cats.length > 1 ? cats : []).forEach(function (c) {
+      var b = botonLibre('vcat', null, function () {
+        vitrina.cat = c.id;
+        ui.buscaVit.input.value = '';
+        pintarVitrina();
+      });
+      b.appendChild(el('span', null, c.name));
+      b.appendChild(el('i'));
+      b.vitCat = c.id;
+      ui.vitCats.appendChild(b);
+    });
+    ui.vitLista = el('div', 'vit-lista');
+    cuerpo.appendChild(ui.vitCats);
+    cuerpo.appendChild(ui.vitLista);
+
+    var pie = el('div', 'vit-pie');
+    ui.vitSel = el('div', 'vit-sel');
+    ui.vitSel.setAttribute('aria-live', 'polite');
+    ui.vitTope = el('p', 'vit-tope');
+    ui.vitTope.setAttribute('role', 'status');
+    ui.vitSig = botonLibre('primary', null, function () { if (vitrina.agregando) aplicarMarcados(); else empezarConCatalogo(); });
+    pie.appendChild(ui.vitTope);
+    pie.appendChild(ui.vitSel);
+    pie.appendChild(ui.vitSig);
+
+    ui.vitrina.appendChild(cab);
+    ui.vitrina.appendChild(cuerpo);
+    ui.vitrina.appendChild(pie);
+  }
+
+  /** Las categorías con su cantidad, los productos que tocan (todo, una categoría o lo buscado) y la barra. */
+  function pintarVitrina() {
+    if (!pasoCatalogo || !ui.vitLista) return;
+    var cats = config.categories || [];
+    var texto = ui.buscaVit.input.value;
+    var ts = terminosBusca(texto);
+    [].forEach.call(ui.vitCats.querySelectorAll('.vcat'), function (b) {
+      var ps = b.vitCat == null ? null : productos[b.vitCat];
+      var listas = cats.every(function (c) { return !!productos[c.id]; });
+      var on = !ts.length && b.vitCat === vitrina.cat;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      // Una categoría que no tiene productos no se ofrece.
+      b.hidden = !!ps && !ps.length;
+      b.lastChild.textContent = ps ? ps.length : b.vitCat == null && listas ? productosCargados().length : '';
+    });
+
+    // Otra vista (categoría o búsqueda) empieza arriba; la misma, donde iba.
+    var vista = ts.length ? 'q:' + ts.join(' ') : 'c:' + vitrina.cat;
+    var arriba = vista === vitrina.vista ? ui.vitLista.scrollTop : 0;
+    vitrina.vista = vista;
+    ui.vitLista.textContent = '';
+    var faltan = cats.some(function (c) { return !productos[c.id] && !fallos[c.id]; });
+    if (ts.length) {
+      var hallados = buscar(ts, productosCargados()).map(function (x) { return x.p; });
+      if (hallados.length) seccionVitrina(f(T.pickResults, { q: texto.trim() }), hallados);
+      else if (faltan) siluetas(null);
+      else ui.vitLista.appendChild(el('p', 'vaviso', f(T.catNone, { q: texto.trim() })));
+    } else {
+      // Un producto en dos categorías (una dentro de otra) sale una sola vez en «todo el catálogo».
+      var vistos = {}, alguno = false;
+      cats.forEach(function (c) {
+        if (vitrina.cat != null && vitrina.cat !== c.id) return;
+        if (fallos[c.id]) { alguno = true; falloVitrina(c); return; }
+        if (!productos[c.id]) { alguno = true; siluetas(c.name); return; }
+        var ps = productos[c.id].filter(function (p) { if (vistos[p.id]) return false; vistos[p.id] = true; return true; });
+        if (ps.length) { alguno = true; seccionVitrina(c.name, ps); }
+      });
+      if (!alguno) ui.vitLista.appendChild(el('p', 'vaviso', T.noProducts));
+    }
+    ui.vitLista.scrollTop = arriba;
+    pintarMarcados();
+  }
+
+  function seccionVitrina(titulo, ps) {
+    var sec = el('section', 'vsec');
+    var h = el('h4', null, titulo);
+    h.appendChild(el('i', null, String(ps.length)));
+    sec.appendChild(h);
+    var g = el('div', 'vgrid');
+    ps.forEach(function (p) { g.appendChild(ficha(p)); });
+    sec.appendChild(g);
+    ui.vitLista.appendChild(sec);
+  }
+
+  /** Una categoría que todavía carga (o la búsqueda, mientras faltan productos). */
+  function siluetas(titulo) {
+    var sec = el('section', 'vsec');
+    sec.setAttribute('aria-busy', 'true');
+    sec.appendChild(el('h4', null, titulo || T.loadingProducts));
+    var g = el('div', 'vgrid');
+    for (var i = 0; i < 4; i++) g.appendChild(el('div', 'fsil'));
+    sec.appendChild(g);
+    ui.vitLista.appendChild(sec);
+  }
+
+  function falloVitrina(c) {
+    var sec = el('section', 'vsec');
+    sec.appendChild(el('h4', null, c.name));
+    var a = el('div', 'vaviso');
+    a.appendChild(el('span', null, fallos[c.id]));
+    a.appendChild(botonLibre('rbtn', T.retry, function () { fallos[c.id] = null; cargarProductos(c.id); pintarVitrina(); }));
+    sec.appendChild(a);
+    ui.vitLista.appendChild(sec);
+  }
+
+  /** La foto completa de un producto: la lista trae la miniatura, muy chica para una tarjeta grande. */
+  function fotoCompleta(p) { return url(p.image.replace('size=thumb&', '')); }
+
+  /** La tarjeta grande de un producto: foto, nombre, resumen y precio de referencia. */
+  function ficha(p) {
+    if (vitrina.fichas[p.id]) return vitrina.fichas[p.id];
+    var caja = el('div', 'ficha');
+    var b = botonLibre('fp', null, function () {
+      marcar(p);
+    });
+    var foto = el('span', 'ff');
+    if (p.image) {
+      var img = el('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = '';
+      // Sin foto (o si no carga) queda el fondo, sin el ícono de imagen rota.
+      img.addEventListener('error', function () { img.remove(); });
+      img.src = fotoCompleta(p);
+      foto.appendChild(img);
+    }
+    b.appendChild(foto);
+    var tx = el('span', 'ft');
+    tx.appendChild(el('b', null, p.name));
+    if (p.summary) tx.appendChild(el('small', null, p.summary));
+    tx.appendChild(el('span', 'fpr' + (p.price == null ? ' tbd' : ''), precioLista(p)));
+    b.appendChild(tx);
+    caja.appendChild(b);
+    var marca = el('span', 'fk');
+    marca.innerHTML = ICONOS.check;
+    caja.appendChild(marca);
+    if (p.image) {
+      var z = botonLibre('fz', '⤢', function () { abrirVisor(fotoCompleta(p), p.name, z); });
+      z.title = T.viewFull;
+      z.setAttribute('aria-label', f(T.pickZoom, { p: p.name }));
+      caja.appendChild(z);
+    }
+    vitrina.fichas[p.id] = caja;
+    return caja;
+  }
+
+  function estaMarcado(p) { return vitrina.marcados.some(function (m) { return m.id === p.id; }); }
+
+  /** Tocó una tarjeta (o la × de la barra): la marca o la desmarca. Lleno, avisa; si solo cabe uno, lo cambia. */
+  function marcar(p) {
+    if (vitrina.abriendo) return;
+    vitrina.error = null;
+    vitrina.tope = false;
+    if (estaMarcado(p)) vitrina.marcados = vitrina.marcados.filter(function (m) { return m.id !== p.id; });
+    else if (maxVistos() === 1) vitrina.marcados = [p];
+    else if (vitrina.marcados.length < maxVistos()) vitrina.marcados.push(p);
+    else vitrina.tope = true;
+    pintarMarcados();
+  }
+
+  /** Marca las tarjetas y pinta la barra de abajo, sin tocar el resto de la lista. */
+  function pintarMarcados() {
+    var ms = vitrina.marcados, max = maxVistos();
+    var ids = {};
+    ms.forEach(function (m) { ids[m.id] = true; });
+    for (var id in vitrina.fichas) {
+      if (!vitrina.fichas.hasOwnProperty(id)) continue;
+      vitrina.fichas[id].classList.toggle('on', !!ids[id]);
+      vitrina.fichas[id].firstChild.setAttribute('aria-pressed', ids[id] ? 'true' : 'false');
+    }
+    ui.vitTope.hidden = !vitrina.tope;
+    ui.vitTope.textContent = vitrina.tope ? f(T.pickMax, { n: max }) : '';
+    ui.vitSel.textContent = '';
+    if (vitrina.error) ui.vitSel.appendChild(el('div', 'serr', vitrina.error));
+    else if (!ms.length) ui.vitSel.appendChild(el('span', null, max > 1 ? f(T.pickNoneN, { n: max }) : T.pickNone));
+    else {
+      ms.forEach(function (m) {
+        var caja = el('span', 'vmini');
+        caja.appendChild(miniatura(m));
+        var x = botonLibre('x', '×', function () { marcar(m); ui.vitSig.focus(); });
+        x.title = f(T.pickRemove, { p: m.name });
+        x.setAttribute('aria-label', x.title);
+        x.disabled = vitrina.abriendo;
+        caja.appendChild(x);
+        ui.vitSel.appendChild(caja);
+      });
+      var uno = ms.length === 1 ? ms[0] : null;
+      var st = el('span', 'st' + (uno ? '' : ' varios'));
+      st.appendChild(el('b', null, uno ? uno.name : f(T.pickCount, { u: ms.length, n: max })));
+      st.appendChild(el('small', null, uno ? precioLista(uno) : T.pickLater));
+      ui.vitSel.appendChild(st);
+    }
+    ui.vitSig.textContent = vitrina.abriendo ? T.pickOpening : vitrina.agregando ? T.pickDone : T.pickNext + ' →';
+    ui.vitSig.disabled = !ms.length || vitrina.abriendo;
+  }
+
+  /** La foto chica de un producto, o su fondo si no tiene (o si no carga). */
+  function miniatura(p) {
+    var ph = el('span', 'ph');
+    if (!p.image) return ph;
+    var img = el('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.addEventListener('error', function () { if (img.parentNode) img.parentNode.replaceChild(ph, img); });
+    img.src = url(p.image);
+    return img;
+  }
+
+  /**
+   * Siguiente: crea el diseño y abre el planificador de siempre. Con un producto,
+   * ya elegido: con chat se lo cuenta a Tino («Me interesa: …»), como al elegirlo
+   * desde el cajón. Con varios, ninguno queda elegido: los ve uno por uno y Tino
+   * espera a que toque «Elegir este». Si algo falla, sigue en este paso.
+   */
+  function empezarConCatalogo() {
+    var ms = vitrina.marcados;
+    if (!ms.length || vitrina.abriendo) return;
+    var p = ms[0], uno = ms.length === 1;
+    vitrina.abriendo = true;
+    vitrina.error = null;
+    vitrina.tope = false;
+    pintarMarcados();
+    var cuerpo = {};
+    if (uno) cuerpo.projectType = p.type;
+    if (maxVistos() > 1) cuerpo.compare = ms.map(function (m) { return m.type; });
+    var sesion = local.session ? Promise.resolve({ ok: true }) : pedir('POST', '/sessions', {}).then(function (res) {
+      if (res.ok) local.session = res.data.session;
+      return res;
+    });
+    sesion.then(function (res) {
+      return res.ok ? pedir('POST', ruta('/update'), cuerpo) : res;
+    }).then(function (res) {
+      vitrina.abriendo = false;
+      if (!res.ok) {
+        // El diseño venció entre un paso y otro: el próximo intento crea otro.
+        if (res.status === 404) local.session = null;
+        vitrina.error = motivo(res);
+        pintarMarcados();
+        return;
+      }
+      estado = res.data;
+      local.mode = 'catalog';
+      local.cat = local.catVivo = categoriaDe(p);
+      if (uno) local.prod = resumen(p);
+      local.vistos = ms.map(resumen);
+      local.viendo = null;
+      // Ya eligió: el cajón empieza cerrado y sale con la pestaña de la izquierda.
+      local.catalogo = null;
+      local.catAbierto = false;
+      pasoCatalogo = false;
+      vitrina.marcados = [];
+      guardar();
+      mostrar();
+      pintar();
+      if (config.chat && uno) enviar(f(T.pickMsg, { p: p.name }));
+    });
+  }
+
+  // ── comparar productos ──────────────────────────────────────────────────
+  /**
+   * El visitante aparta hasta config.compareMax productos (lo dice la consola)
+   * para verlos uno por uno. local.vistos: los apartados; local.viendo: el que
+   * mira ahora. Mirar no elige: el elegido es uno solo, el de la sesión
+   * (estado.projectType), y con él se arman las medidas, la propuesta y el render.
+   */
+  function maxVistos() { return Math.max(1, Number(config.compareMax) || 1); }
+
+  function comparando() { return !!ui.comp && local.mode === 'catalog' && maxVistos() > 1 && (config.categories || []).length > 0; }
+
+  /** Lo que se guarda de un producto: para pintarlo tras recargar la página sin volver a pedir la lista. */
+  function resumen(p) {
+    return { id: p.id, type: p.type, name: p.name, unit: p.unit, image: p.image, price: p.price, summary: p.summary };
+  }
+
+  function productoPorTipo(t) {
+    for (var id in productos) {
+      if (!productos.hasOwnProperty(id)) continue;
+      for (var i = 0; i < productos[id].length; i++) if (productos[id][i].type === t) return productos[id][i];
+    }
+    return null;
+  }
+
+  /** Los apartados; con la lista ya cargada, su precio y su foto de ahora. */
+  function vistos() {
+    return (local.vistos || []).map(function (v) { return productoPorTipo(v.type) || v; });
+  }
+
+  function apartado(t) {
+    var vs = vistos();
+    for (var i = 0; i < vs.length; i++) if (vs[i].type === t) return vs[i];
+    return null;
+  }
+
+  /**
+   * El producto que está mirando sin haberlo elegido (el que tocó o, si aún no
+   * elige, el primero). null: en pantalla va el elegido, con su propuesta y su render.
+   */
+  function mirando() {
+    if (!comparando() || !estado) return null;
+    var v = local.viendo ? apartado(local.viendo) : null;
+    if (v && v.type !== estado.projectType) return v;
+    return estado.projectType ? null : vistos()[0] || null;
+  }
+
+  /**
+   * Tras cada respuesta: el elegido siempre está entre los apartados (Tino o el
+   * cajón pueden elegir otro; si ya no cabe, toma el lugar del elegido anterior)
+   * y, si cambió el elegido o su propuesta, se vuelve a ver ese.
+   */
+  function ponerAlDia() {
+    if (!comparando() || !estado) return;
+    var t = estado.projectType || null, max = maxVistos();
+    var lista = local.vistos || [], antes = JSON.stringify([lista, local.viendo, local.elegido, local.propuesta]);
+    var cambio = false;
+    // La empresa bajó el máximo desde la última vez: el elegido se queda.
+    if (lista.length > max) {
+      lista = lista.filter(function (v) { return v.type === t; }).concat(lista.filter(function (v) { return v.type !== t; })).slice(0, max);
+      cambio = true;
+    }
+    if (t && /^p\d+$/.test(t) && !lista.some(function (v) { return v.type === t; })) {
+      var p = productoElegido();
+      if (!p) cargarTodos();
+      else {
+        var i = -1;
+        lista = lista.slice();
+        lista.forEach(function (v, k) { if (v.type === local.elegido) i = k; });
+        if (lista.length < max) lista.push(resumen(p));
+        else lista[i < 0 ? max - 1 : i] = resumen(p);
+        cambio = true;
+      }
+    }
+    if (t !== (local.elegido || null) || (estado.activeOption || null) !== (local.propuesta || null)) local.viendo = null;
+    local.vistos = lista;
+    local.elegido = t;
+    local.propuesta = estado.activeOption || null;
+    if (JSON.stringify([local.vistos, local.viendo, local.elegido, local.propuesta]) !== antes) guardar();
+    if (cambio) avisarVistos();
+  }
+
+  /** Tino sabe cuáles compara. No cambia nada en pantalla: si falla, se manda con el siguiente cambio. */
+  function avisarVistos() {
+    if (!local.session) return;
+    pedir('POST', ruta('/update'), { compare: (local.vistos || []).map(function (v) { return v.type; }) });
+  }
+
+  /** Las miniaturas (ver, quitar, agregar) y la ficha del que está mirando, con «Elegir este». */
+  function pintarComparar() {
+    if (!ui.comp) return;
+    var si = comparando();
+    ui.comp.hidden = !si;
+    ui.center.classList.toggle('con-comp', si);
+    // Al repintar (respondió Tino, llegó un render) el foco sigue en el mismo botón.
+    var foco = ui.comp.contains(root.activeElement) ? root.activeElement.getAttribute('data-foco') : null;
+    ui.comp.textContent = '';
+    if (!si) return;
+    var vs = vistos(), v = mirando();
+    var fila = el('div', 'minis');
+    vs.forEach(function (p) {
+      var elegido = p.type === estado.projectType, on = v ? v.type === p.type : elegido;
+      var caja = el('div', 'mini' + (on ? ' on' : ''));
+      var ver = botonLibre('ver', null, function () { local.viendo = elegido ? null : p.type; guardar(); pintar(); });
+      ver.title = p.name;
+      ver.setAttribute('aria-label', f(T.cmpSee, { p: p.name }) + (elegido ? ' · ' + T.cmpChosen : ''));
+      ver.setAttribute('aria-pressed', on ? 'true' : 'false');
+      ver.setAttribute('data-foco', 'ver:' + p.type);
+      if (p.image) ver.appendChild(miniatura(p));
+      caja.appendChild(ver);
+      if (elegido) {
+        var ok = el('span', 'ok');
+        ok.innerHTML = ICONOS.check;
+        ok.title = T.cmpChosen;
+        caja.appendChild(ok);
+      }
+      var x = botonLibre('x', '×', function () { quitarVisto(p, x); });
+      x.title = f(T.pickRemove, { p: p.name });
+      x.setAttribute('aria-label', x.title);
+      x.setAttribute('data-foco', 'x:' + p.type);
+      // Quitar el elegido cambia el diseño en el servidor: espera a que termine lo que está en curso.
+      x.disabled = elegido && ocupado;
+      caja.appendChild(x);
+      fila.appendChild(caja);
+    });
+    if (vs.length < maxVistos()) {
+      var mas = boton('mas', null, function () { abrirVitrina(true); });
+      mas.appendChild(el('i', null, '+'));
+      mas.appendChild(el('span', null, T.cmpAdd));
+      mas.title = T.cmpAddLong;
+      mas.setAttribute('aria-label', T.cmpAddLong);
+      mas.setAttribute('data-foco', 'mas');
+      mas.disabled = ocupado;
+      fila.appendChild(mas);
+    }
+    ui.comp.appendChild(fila);
+    if (v) {
+      var tarj = el('div', 'visto');
+      if (!ui.render && v.image) {
+        var vf = el('img', 'vf');
+        vf.src = fotoCompleta(v);
+        vf.alt = v.name;
+        vf.addEventListener('error', function () { vf.remove(); tarj.classList.remove('con-foto'); });
+        vf.addEventListener('click', function () { abrirVisor(vf.src, v.name, null); });
+        tarj.classList.add('con-foto');
+        tarj.appendChild(vf);
+      }
+      tarj.appendChild(el('b', null, v.name));
+      tarj.appendChild(el('span', 'fpr' + (v.price == null ? ' tbd' : ''), precioLista(v)));
+      if (v.summary) tarj.appendChild(el('small', null, v.summary));
+      var este = boton('primary', T.cmpChoose, function () { elegirDelChat(v); });
+      este.setAttribute('data-foco', 'elegir');
+      este.disabled = ocupado;
+      tarj.appendChild(este);
+      ui.comp.appendChild(tarj);
+    }
+    if (foco) enfocarComparar(foco);
+  }
+
+  function enfocarComparar(clave) {
+    var n = ui.comp.querySelector('[data-foco="' + clave + '"]') || ui.comp.querySelector('.mini .ver') || ui.comp.querySelector('.mas');
+    if (n) n.focus({ preventScroll: true });
+  }
+
+  /** La × de una miniatura. Si es el elegido y ya tiene propuesta, se confirma: deja de verse con él. */
+  function quitarVisto(p, origen) {
+    var resto = (local.vistos || []).filter(function (v) { return v.type !== p.type; });
+    if (p.type !== estado.projectType) {
+      local.vistos = resto;
+      if (local.viendo === p.type) local.viendo = null;
+      guardar();
+      pintar();
+      avisarVistos();
+      enfocarComparar('');
+      return;
+    }
+    if (ocupado) return;
+    var quitar = function () { soltarElegido(resto, null); };
+    if (!activa()) { quitar(); return; }
+    confirmar(f(T.cmpDropTitle, { p: p.name }), T.cmpDropBody, T.cmpDropYes, quitar, { icono: ICONOS.basura, origen: origen });
+  }
+
+  /** Deja de tener producto elegido y se queda con `lista` para comparar. */
+  function soltarElegido(lista, viendo) {
+    ocupar(true);
+    pedir('POST', ruta('/update'), { clearProject: true, compare: lista.map(function (v) { return v.type; }) }).then(function (res) {
+      aplicar(res, function (d) {
+        estado = d;
+        local.vistos = lista;
+        local.prod = null;
+        // Los botones de respuesta eran sobre ese producto.
+        local.replies = [];
+        // Que el cambio de elegido no borre cuál va a mirar ahora.
+        local.elegido = local.propuesta = null;
+        local.viendo = viendo;
+        guardar();
+      });
+      enfocarComparar('');
+    });
+  }
+
+  function volverAlDiseno() {
+    pasoCatalogo = false;
+    vitrina.agregando = false;
+    vitrina.marcados = [];
+    mostrar();
+    pintar();
+    enfocarComparar('mas');
+  }
+
+  /** «Listo» tras abrir el catálogo desde el diseño: los marcados son los que compara ahora. */
+  function aplicarMarcados() {
+    if (!vitrina.marcados.length || ocupado) return;
+    var lista = vitrina.marcados.map(resumen);
+    // Empieza viendo el primero que agregó.
+    var nuevo = lista.filter(function (v) { return !apartado(v.type); })[0];
+    var viendo = nuevo ? nuevo.type : null;
+    var elegido = estado.projectType && apartado(estado.projectType);
+    if (elegido && !lista.some(function (v) { return v.type === elegido.type; })) {
+      var quitar = function () { volverAlDiseno(); soltarElegido(lista, viendo); };
+      if (!activa()) { quitar(); return; }
+      confirmar(f(T.cmpDropTitle, { p: elegido.name }), T.cmpDropBody, T.cmpDropYes, quitar, { icono: ICONOS.basura, origen: ui.vitSig });
+      return;
+    }
+    local.vistos = lista;
+    if (nuevo || !lista.some(function (v) { return v.type === local.viendo; })) local.viendo = viendo;
+    guardar();
+    volverAlDiseno();
+    avisarVistos();
+  }
+
   function activa() {
     if (!estado) return null;
+    // Sin ninguna activa (quitó el producto o eligió otro que aún no tiene propuesta), ninguna se ve.
     var l = estado.activeOption;
     for (var i = 0; i < estado.options.length; i++) if (estado.options[i].letter === l) return estado.options[i];
-    return estado.options[estado.options.length - 1] || null;
+    return null;
   }
 
   function textoEstado(o) {
@@ -1289,6 +1983,7 @@
 
   function pintar() {
     if (!estado) return;
+    ponerAlDia();
     pintarPresupuesto();
     pintarTipos();
     pintarPildora();
@@ -1297,6 +1992,7 @@
     pintarCambios();
     pintarFoto();
     pintarRender();
+    pintarComparar();
     pintarContacto();
     pintarCatalogoVivo();
     // Al final, con todo pintado (los cambios rápidos achican el chat): al último mensaje.
@@ -1391,6 +2087,25 @@
       if (ver) ui.rver.appendChild(ver);
       ver = null;
     }
+    // Está mirando otro de los que compara: su foto, no la propuesta del elegido.
+    var v = mirando();
+    if (v) {
+      ui.render.className = 'render' + (v.image ? '' : ' empty');
+      if (!v.image) {
+        var sinFoto = el('div', 'vacio');
+        sinFoto.appendChild(el('b', null, v.name));
+        sinFoto.appendChild(el('span', null, T.cmpNoPhoto));
+        ui.render.appendChild(sinFoto);
+        return;
+      }
+      var suFoto = el('img');
+      suFoto.src = fotoCompleta(v);
+      suFoto.alt = v.name;
+      ui.render.appendChild(suFoto);
+      ui.render.appendChild(el('span', 'tag arriba', T.reference));
+      ampliable(suFoto, v.name);
+      return;
+    }
     if (r && r.status === 'ready' && r.url) {
       var img = el('img');
       img.src = url(r.url);
@@ -1427,7 +2142,7 @@
       ui.render.className = 'render';
       var ref = el('img');
       // La miniatura de la lista sirve de respaldo mientras llega la completa.
-      ref.src = url(p.image.replace('size=thumb&', ''));
+      ref.src = fotoCompleta(p);
       ref.alt = p.name;
       ui.render.appendChild(ref);
       ui.render.appendChild(el('span', 'tag arriba', T.reference));
@@ -1486,7 +2201,9 @@
   function pintarPildora() {
     var o = activa();
     var partes = [], estadoClase = '', titulo = '';
-    if (o) {
+    // El precio del que está mirando va en su ficha; el de la propuesta es de otro producto.
+    if (mirando()) o = null;
+    else if (o) {
       // Un cambio fuera de la plantilla no está en el total: que no parezca que «sobra».
       var pedido = (o.details || []).some(function (d) { return d.kind === 'request'; });
       partes.push(o.total != null ? dinero(o.total) + (pedido ? ' ' + T.pillRequest : '') : T.priceTbd);
@@ -2524,6 +3241,7 @@
       if (res.ok && Array.isArray(res.data)) productos[id] = res.data;
       else fallos[id] = motivo(res);
       pintar();
+      pintarVitrina();
     });
   }
 
@@ -2546,11 +3264,8 @@
   function productoElegido() {
     var t = estado && estado.projectType;
     if (!t || !/^p\d+$/.test(t)) return null;
-    for (var id in productos) {
-      if (!productos.hasOwnProperty(id)) continue;
-      for (var i = 0; i < productos[id].length; i++) if (productos[id][i].type === t) return productos[id][i];
-    }
-    return local.prod && local.prod.type === t ? local.prod : null;
+    return productoPorTipo(t) || (local.prod && local.prod.type === t ? local.prod : null)
+      || (local.vistos || []).filter(function (v) { return v.type === t; })[0] || null;
   }
 
   function porArea(u) { return /^(m²|m2|mt2|mts2|metros? cuadrados?)$/i.test(String(u || '').trim()); }
@@ -2730,7 +3445,8 @@
     if (pide) {
       return hallados.length ? { q: enSusPalabras(texto, usadosEn(hallados)), productos: hallados.map(function (x) { return x.p; }) } : { q: null, productos: null };
     }
-    if (estado && estado.projectType) return null;
+    // Ya eligió, o compara varios y habla de ellos: nombrarlos no es pedir el catálogo.
+    if (estado && (estado.projectType || mirando())) return null;
     var fuertes = hallados.filter(function (x) { return x.fuerte; });
     return fuertes.length ? { q: enSusPalabras(texto, usadosEn(fuertes)), productos: fuertes.map(function (x) { return x.p; }) } : null;
   }
@@ -2866,7 +3582,7 @@
     local.catalogo = null;
     local.catAbierto = false;
     // Con el precio: en el chat la lista no se carga al recargar la página (al cargarla, manda la de la lista).
-    local.prod = { type: p.type, name: p.name, unit: p.unit, image: p.image, price: p.price };
+    local.prod = resumen(p);
     guardar();
     var decir = f(T.pickMsg, { p: p.name });
     if (estado.projectType === p.type) { enviar(decir); return; }
@@ -2957,7 +3673,10 @@
     var mensajes = local.messages || [];
     if (!mensajes.length) {
       // Empezó desde una imagen: el saludo ya cuenta con la foto.
-      var saludo = !config.chat ? T.noChat : local.mode === 'image' && estado.photo ? T.helloImage : T.hello;
+      var cuantos = vistos().length;
+      var saludo = !config.chat ? T.noChat : local.mode === 'image' && estado.photo ? T.helloImage
+        : !comparando() || estado.projectType ? T.hello
+        : cuantos > 1 ? f(T.cmpHello, { n: cuantos }) : cuantos ? T.cmpHelloOne : T.cmpHelloNone;
       ui.log.appendChild(el('div', 'msg bot', saludo));
     }
     mensajes.forEach(function (m, i) {
@@ -2991,8 +3710,9 @@
     if (ui.input) {
       // Eligió un producto de la lista y aún no hay propuesta: que diga sus medidas (o cuántos) en el chat.
       var elegido = productoElegido();
-      ui.input.placeholder = estado.options.length ? T.placeholder
-        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderReply) : T.placeholderFirst;
+      ui.input.placeholder = activa() ? T.placeholder
+        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderReply)
+        : mirando() ? T.cmpPlaceholder : T.placeholderFirst;
       ui.input.disabled = ocupado;
       ui.send.disabled = ocupado;
     }
@@ -3148,6 +3868,9 @@
   }
 
   function pedirRender(letra) {
+    // El render es del elegido: si miraba otro, vuelve a él para verlo llegar.
+    local.viendo = null;
+    guardar();
     ocupar(true);
     pedir('POST', ruta('/options/' + encodeURIComponent(letra) + '/render')).then(function (res) {
       consultaHasta = 0;
@@ -3239,15 +3962,18 @@
     confirmar(T.resetTitle, T.resetBody, T.reset, empezarDeNuevo);
   }
 
-  /** Una confirmación dentro del planificador, con su estilo. Esc, Cancelar o tocar fuera la cierran. */
-  function confirmar(titulo, texto, si, alAceptar) {
+  /**
+   * Una confirmación dentro del planificador, con su estilo. Esc, Cancelar o tocar
+   * fuera la cierran. `opc`: su icono y el botón que la abrió (al cancelar recupera el foco).
+   */
+  function confirmar(titulo, texto, si, alAceptar, opc) {
     cerrarDialogo(false);
     var capa = el('div', 'dlg');
     var tarjeta = el('div', 'dlg-card');
     tarjeta.setAttribute('role', 'alertdialog');
     tarjeta.setAttribute('aria-modal', 'true');
     var ic = el('span', 'ic');
-    ic.innerHTML = ICONOS.reiniciar;
+    ic.innerHTML = (opc && opc.icono) || ICONOS.reiniciar;
     tarjeta.appendChild(ic);
     var t = el('b', null, titulo);
     t.id = 'pl-dlg-t';
@@ -3267,6 +3993,7 @@
     });
     ui.pl.appendChild(capa);
     ui.dialogo = capa;
+    ui.dialogoDe = (opc && opc.origen) || ui.reset;
     no.focus();
   }
 
@@ -3274,12 +4001,16 @@
     if (!ui.dialogo) return;
     ui.dialogo.remove();
     ui.dialogo = null;
-    if (devolverFoco && ui.reset) ui.reset.focus();
+    if (devolverFoco && ui.dialogoDe) ui.dialogoDe.focus();
   }
 
   function empezarDeNuevo() {
     local = { session: null, messages: [], replies: [] };
     todoDe = null;
+    vitrina.cat = vitrina.error = null;
+    vitrina.marcados = [];
+    vitrina.agregando = vitrina.tope = pasoCatalogo = false;
+    if (ui.buscaVit) ui.buscaVit.input.value = '';
     aviso = null;
     estado = null;
     if (consulta) { clearTimeout(consulta); consulta = null; }
@@ -3300,6 +4031,8 @@
         local.session = res.data.session;
         estado = res.data;
         guardar();
+        // El diseño anterior venció con productos apartados: el nuevo también los conoce.
+        if (comparando() && (local.vistos || []).length) avisarVistos();
       } else {
         aviso = motivo(res);
       }

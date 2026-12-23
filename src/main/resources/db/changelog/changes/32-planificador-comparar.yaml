@@ -1,0 +1,30 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Comparar productos en el planificador: el visitante aparta unos cuantos
+  # del catalogo para verlos uno por uno antes de quedarse con uno. Cuantos
+  # puede apartar lo dice la empresa en la consola (1 = sin comparar). Los
+  # que esta viendo quedan en la sesion: Tino los conoce y puede ayudarle a
+  # decidir. El elegido sigue siendo uno solo (planner_sessions.project_type).
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 320-planner-widgets-comparar
+      author: stackline
+      comment: Cuantos productos del catalogo puede apartar el visitante para compararlos.
+      changes:
+        - addColumn:
+            tableName: planner_widgets
+            columns:
+              - column: { name: compare_max, type: SMALLINT, defaultValueNumeric: 3, constraints: { nullable: false } }
+      rollback:
+        - dropColumn: { tableName: planner_widgets, columnName: compare_max }
+  - changeSet:
+      id: 321-planner-sessions-comparando
+      author: stackline
+      comment: Los productos que el visitante esta comparando (codigos p{id}), sin que ninguno quede elegido por eso.
+      changes:
+        - addColumn:
+            tableName: planner_sessions
+            columns:
+              - column: { name: comparing, type: JSONB }
+      rollback:
+        - dropColumn: { tableName: planner_sessions, columnName: comparing }

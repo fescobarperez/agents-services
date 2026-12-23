@@ -105,6 +105,7 @@ open class PlannerService(
             maxMessageLength = LARGO_MENSAJE,
             features = PlannerFeaturesView(renders = limiteRenders(w) > 0, contact = w.contactWhatsapp != null),
             poweredByUrl = WebFirma.enlace(poweredByUrl),
+            compareMax = w.compareMax,
         )
     }
 
@@ -263,7 +264,9 @@ open class PlannerService(
         val presupuesto = body.budget?.let { presupuesto(it) }
         val tipo = body.projectType?.let { tipoProyecto(w, it).code }
         val notas = body.notes?.let { notas(s.notes, it) }
-        sesiones.actualizar(s, presupuesto, tipo, notas, vence(w))
+        // Comparar es solo mirar: un producto que ya no esta en el catalogo se descarta sin molestar.
+        val comparando = body.compare?.mapNotNull { c -> runCatching { tipoProyecto(w, c).code }.getOrNull() }?.distinct()?.take(w.compareMax)
+        sesiones.actualizar(s, presupuesto, tipo, notas, vence(w), comparando, sinTipo = body.clearProject == true && tipo == null)
         if (body.removePhoto == true && s.photoMediaId != null) sesiones.guardarFoto(s.id, null, vence(w))
     }
 
@@ -521,12 +524,14 @@ open class PlannerService(
      */
     private fun contacto(w: PlannerWidget, s: PlannerSessionRow, opciones: List<PlannerOptionRow>): PlannerContactView? {
         val numero = w.contactWhatsapp ?: return null
-        if (opciones.isEmpty() && s.projectType == null) return null
-        val elegida = opciones.firstOrNull { it.letter == s.activeLetter } ?: opciones.lastOrNull()
+        if (s.projectType == null) return null
+        // Las propuestas de otro producto que miro antes no van en el mensaje de este.
+        val suyas = opciones.filter { it.projectType == s.projectType }
+        val elegida = opciones.firstOrNull { it.letter == s.activeLetter } ?: suyas.lastOrNull()
         // El nombre del tipo o producto (el catálogo del planificador se guarda unos minutos: no es una llamada por estado).
         val proyecto = (elegida?.projectType ?: s.projectType)?.let { c -> runCatching { tipoProyecto(w, c).label }.getOrNull() }
         // El render de la opción que tiene en pantalla; si no tiene, el último.
-        val render = elegida?.takeIf { it.renderStatus == RENDER_LISTO && it.renderMediaId != null } ?: PlannerContacto.ultimoRender(opciones)
+        val render = elegida?.takeIf { it.renderStatus == RENDER_LISTO && it.renderMediaId != null } ?: PlannerContacto.ultimoRender(suyas)
         val base = publicUrl.trim().trimEnd('/').takeIf { it.isNotEmpty() }
         // Enlace corto a la página del render (con vista previa en WhatsApp), no a la imagen: WhatsApp muestra la dirección completa.
         val enlaceRender = render?.renderMediaId?.let { id -> base?.let { b -> media.codigoCompartido(id)?.let { "$b$RUTA_COMPARTIDO$it" } } }

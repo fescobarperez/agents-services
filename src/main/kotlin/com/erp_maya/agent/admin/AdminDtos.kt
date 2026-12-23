@@ -282,6 +282,8 @@ data class PlannerWidgetView(
     val chatCatalog: Boolean = true,
     /** Frases que abren ese catalogo mientras el visitante escribe. */
     val catalogWords: List<String> = emptyList(),
+    /** Cuantos productos del catalogo puede apartar el visitante para compararlos (1 = sin comparar). */
+    val compareMax: Int = 3,
 )
 
 @Serdeable
