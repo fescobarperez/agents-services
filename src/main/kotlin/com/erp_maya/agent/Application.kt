@@ -4,10 +4,23 @@ import io.micronaut.runtime.Micronaut.run
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.TimeZone
 
 fun main(args: Array<String>) {
+    usarHoraDeGuatemala()
     cargarDotEnv()
     run(*args)
+}
+
+/**
+ * Fija la hora de Guatemala para todo el proceso, igual que erp_maya_services.
+ *
+ * El contenedor corre en UTC: desde las 18:00 de aquí, «hoy» ya era mañana, y
+ * TINO daba por vencida una cotización que valía hasta ese mismo día. Va antes
+ * que nada: la conexión a Postgres toma la zona al abrirse.
+ */
+internal fun usarHoraDeGuatemala() {
+    TimeZone.setDefault(TimeZone.getTimeZone("America/Guatemala"))
 }
 
 /**
