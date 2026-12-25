@@ -108,6 +108,29 @@ class EscriturasTest {
         }
     }
 
+    @Test
+    fun `el pago a proveedor dice de que cuenta sale el dinero`() {
+        val pago = Escrituras.porNombre["cxp.registrar_pago"]!!
+        val base = mapOf("proveedor_id" to 2, "monto" to 10)
+        for (metodo in listOf("transferencia", "deposito", "cheque")) {
+            val e = assertThrows(IllegalArgumentException::class.java) { pago.limpiar(ToolCall(pago.nombre, base + ("metodo" to metodo))) }
+            assertTrue(e.message!!.contains("cuenta_bancaria_id"), metodo)
+        }
+        val a = pago.limpiar(ToolCall(pago.nombre, base + mapOf("metodo" to "cheque", "cuenta_bancaria_id" to 3)))
+        assertEquals(3L, pago.cuerpo(a)["bankAccountId"])
+        // En efectivo no hace falta: el ERP usa la caja de la plantilla.
+        assertNull(pago.cuerpo(pago.limpiar(ToolCall(pago.nombre, base + ("metodo" to "efectivo"))))["bankAccountId"])
+    }
+
+    @Test
+    fun `el tipo de ajuste viaja al ERP para la partida`() {
+        val ajuste = Escrituras.porNombre["inventario.ajustar"]!!
+        val base = mapOf("producto_id" to 1, "sucursal_id" to 1, "cantidad" to 5, "motivo" to "arranque")
+        assertEquals("inicial", ajuste.cuerpo(ajuste.limpiar(ToolCall(ajuste.nombre, base + ("tipo" to "Inicial"))))["reason"])
+        assertNull(ajuste.cuerpo(ajuste.limpiar(ToolCall(ajuste.nombre, base)))["reason"])
+        assertThrows(IllegalArgumentException::class.java) { ajuste.limpiar(ToolCall(ajuste.nombre, base + ("tipo" to "robo"))) }
+    }
+
     // ── proponer ──
 
     @Test

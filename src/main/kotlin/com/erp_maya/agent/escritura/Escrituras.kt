@@ -224,6 +224,12 @@ object Escrituras {
     private val FORMAS_COBRO = listOf("efectivo", "tarjeta", "transferencia", "deposito", "cheque")
     private val CON_BANCO = setOf("transferencia", "deposito")
 
+    /** El cheque a un proveedor lo gira la empresa: tambien sale de una cuenta bancaria. */
+    private val PAGO_CON_BANCO = CON_BANCO + "cheque"
+
+    /** Los motivos de un ajuste que entiende el ERP; con «inicial» la partida va contra el patrimonio, no contra mermas. */
+    private val TIPOS_AJUSTE = listOf("merma", "dano", "vencimiento", "conteo", "consumo", "inicial", "devolucion", "otro")
+
     private fun referencia() = CampoEscritura(
         "referencia", Dato.TEXTO, false, "No. de boleta, transferencia, cheque o voucher, si lo hay.", "Referencia", "reference",
     )
@@ -273,6 +279,11 @@ object Escrituras {
                 CampoEscritura("monto", Dato.MONTO, true, "Monto pagado, en quetzales.", "Monto", "amount"),
                 CampoEscritura("metodo", Dato.TEXTO, true, "Forma de pago.", "Forma de pago", "method", FORMAS_COBRO),
                 CampoEscritura(
+                    "cuenta_bancaria_id", Dato.CUENTA_BANCARIA, false,
+                    "Id de la cuenta bancaria de la que salio el dinero (de bancos.cuentas); obligatoria con transferencia, deposito o cheque.",
+                    "Cuenta", "bankAccountId",
+                ),
+                CampoEscritura(
                     "factura_compra_id", Dato.ID, false, "Id de la factura de compra que paga, si aplica (de compras.facturas).",
                     "Factura de compra", "purchaseInvoiceId",
                 ),
@@ -283,6 +294,13 @@ object Escrituras {
             requisito = req("purchases", "cxp|crear"),
             monto = "monto",
             hecho = "Pago a proveedor registrado",
+            validar = { a ->
+                if (a["metodo"] in PAGO_CON_BANCO && a["cuenta_bancaria_id"] == null) {
+                    "un pago por ${a["metodo"]} necesita cuenta_bancaria_id (consultala con bancos.cuentas)"
+                } else {
+                    null
+                }
+            },
         ),
         Escritura(
             nombre = "inventario.ajustar",
@@ -295,6 +313,11 @@ object Escrituras {
                 CampoEscritura("sucursal_id", Dato.SUCURSAL, true, "Id de la sucursal (de sucursales.listar).", "Sucursal", "branchId"),
                 CampoEscritura("cantidad", Dato.CANTIDAD, true, "Unidades a sumar (positivo) o a restar (negativo).", "Ajuste", "quantity"),
                 CampoEscritura("motivo", Dato.TEXTO, true, "Por que se ajusta: merma, daño, conteo, etc.", "Motivo", "note"),
+                CampoEscritura(
+                    "tipo", Dato.TEXTO, false,
+                    "Clase de ajuste, para contabilidad. Usa inicial solo cuando se carga la existencia con la que arranca un producto.",
+                    "Tipo", "reason", TIPOS_AJUSTE,
+                ),
             ),
             requisito = req(null, "inventory|crear"),
             hecho = "Ajuste de inventario registrado",
