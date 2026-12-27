@@ -8,9 +8,8 @@ package com.erp_maya.agent.channel.planner
  * del render, título y una descripción breve).
  *
  * Es la vista del asesor: el mensaje va con lo esencial y aquí está todo el
- * detalle (la propuesta, su semáforo, el presupuesto, la foto de su espacio
- * sobre la que se hizo el render, las notas de la conversación, las marcas y
- * las otras opciones). La protege el código, que no
+ * detalle (la propuesta, su semáforo, el presupuesto, la foto de la que salió
+ * el render, las notas de la conversación, las marcas y las otras opciones). La protege el código, que no
  * se adivina, vence con el render y no se indexa. Sin IO.
  */
 object PlannerCompartido {
@@ -67,6 +66,8 @@ object PlannerCompartido {
         val referencia: String,
         val foto: String,
         val fotoNota: String,
+        val fotoCatalogo: String,
+        val fotoCatalogoNota: String,
         val verFoto: String,
     )
 
@@ -90,6 +91,8 @@ object PlannerCompartido {
         referencia = "Ref.",
         foto = "Foto del espacio del cliente",
         fotoNota = "El render se hizo sobre esta foto que subió el cliente.",
+        fotoCatalogo = "Foto del catálogo que eligió",
+        fotoCatalogoNota = "El render parte de esta foto del producto: lo demás es lo que el cliente pidió cambiar.",
         verFoto = "Ver la foto en tamaño completo",
     )
 
@@ -113,6 +116,8 @@ object PlannerCompartido {
         referencia = "Ref.",
         foto = "Customer's photo of the space",
         fotoNota = "The render was made on this photo the customer uploaded.",
+        fotoCatalogo = "Catalog photo they chose",
+        fotoCatalogoNota = "The render starts from this product photo; the rest is what the customer asked to change.",
         verFoto = "See the full-size photo",
     )
 
@@ -137,9 +142,18 @@ object PlannerCompartido {
     /**
      * La página. `url` es su propia dirección absoluta, `miniatura` la imagen
      * liviana de la vista previa, `original` el render en tamaño completo y
-     * `foto` la foto de su espacio sobre la que se hizo (null si salió sin foto).
+     * `foto` la foto de la que salió: la de su espacio o, con `delCatalogo`, la
+     * del producto (null si salió sin foto).
      */
-    fun pagina(d: Datos, url: String, miniatura: String, original: String, firmaUrl: String? = null, foto: String? = null): String {
+    fun pagina(
+        d: Datos,
+        url: String,
+        miniatura: String,
+        original: String,
+        firmaUrl: String? = null,
+        foto: String? = null,
+        delCatalogo: Boolean = false,
+    ): String {
         val t = textos(d.lang)
         // Breve: WhatsApp la corta a dos líneas. El detalle está en la página.
         val descripcion = listOfNotNull(d.letra?.let { opcion(d.lang, it) }, d.precio).joinToString(" · ")
@@ -180,11 +194,12 @@ object PlannerCompartido {
             d.presupuesto?.let { append("<p class=\"presu\">").append(e(t.presupuesto)).append(": <b>").append(e(it)).append("</b></p>") }
             append("</section>")
 
-            // El antes: la foto que subió, para compararla con el render.
+            // El antes: la foto que subió o la del catálogo, para compararla con el render.
             foto?.let { f ->
+                val nombre = if (delCatalogo) t.fotoCatalogo else t.foto
                 append("<section class=\"foto\"><a href=\"").append(e(f)).append("\" target=\"_blank\" rel=\"noopener\">")
-                append("<img src=\"").append(e(f)).append("\" alt=\"").append(e(t.foto)).append("\" loading=\"lazy\"></a>")
-                append("<div><h2>").append(e(t.foto)).append("</h2><p>").append(e(t.fotoNota)).append("</p>")
+                append("<img src=\"").append(e(f)).append("\" alt=\"").append(e(nombre)).append("\" loading=\"lazy\"></a>")
+                append("<div><h2>").append(e(nombre)).append("</h2><p>").append(e(if (delCatalogo) t.fotoCatalogoNota else t.fotoNota)).append("</p>")
                 append("<a class=\"full\" href=\"").append(e(f)).append("\" target=\"_blank\" rel=\"noopener\">").append(e(t.verFoto)).append("</a></div></section>")
             }
 

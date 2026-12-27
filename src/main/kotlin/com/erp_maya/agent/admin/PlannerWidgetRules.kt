@@ -4,6 +4,8 @@ import com.erp_maya.agent.channel.planner.COMPARAR_DEFECTO
 import com.erp_maya.agent.channel.planner.PlannerBudget
 import com.erp_maya.agent.channel.planner.PlannerSpecs
 import com.erp_maya.agent.channel.planner.ProjectType
+import com.erp_maya.agent.channel.planner.TINO_CLASICO
+import com.erp_maya.agent.channel.planner.TINO_ESTILOS
 import com.erp_maya.agent.channel.web.WebOrigins
 import java.math.BigDecimal
 import java.security.SecureRandom
@@ -20,6 +22,9 @@ object PlannerWidgetRules {
     const val MAX_CATEGORIAS = 12
     const val MAX_PALABRAS = 30
     const val LARGO_PALABRA = 40
+    /** Lo que piensa Tino mientras se espera: cabe en su nubecita. */
+    const val MAX_PENSAMIENTOS = 15
+    const val LARGO_PENSAMIENTO = 60
     /** Mas miniaturas ya no caben en un telefono ni ayudan a decidir. */
     const val MAX_COMPARAR = 5
     val UMBRAL_MIN = BigDecimal("50")
@@ -46,13 +51,18 @@ object PlannerWidgetRules {
         val catalogWords: List<String> = emptyList(),
         /** Cuantos productos del catalogo puede apartar el visitante para compararlos (1 = sin comparar). */
         val compareMax: Int = COMPARAR_DEFECTO,
+        /** Acabado de Tino: es el mismo personaje, blanco (classic) o de madera (wood). */
+        val tinoStyle: String = TINO_CLASICO,
+        /** Lo que Tino va pensando mientras responde y mientras prepara el render. Vacias = las de siempre. */
+        val thinkPhrases: List<String> = emptyList(),
+        val renderPhrases: List<String> = emptyList(),
     )
 
     /**
      * Valida {name, allowedOrigins, title, accentColor, lang, projectTypes,
      * categoryIds, fitThresholdPct, retentionDays, maxOptions, contactWhatsapp,
-     * chatCatalog, catalogWords, compareMax}. En una
-     * edicion (`actual`), lo que no venga se conserva. Hace falta al menos una
+     * chatCatalog, catalogWords, compareMax, tinoStyle, thinkPhrases, renderPhrases}.
+     * En una edicion (`actual`), lo que no venga se conserva. Hace falta al menos una
      * categoria o un tipo de proyecto.
      */
     fun validar(body: Map<String, Any?>, actual: Draft?): Pair<Draft?, MutableMap<String, String>> {
@@ -112,12 +122,18 @@ object PlannerWidgetRules {
         val catalogoEnChat = if (body.containsKey("chatCatalog")) {
             Parse.bool(body["chatCatalog"]) ?: run { f["chatCatalog"] = "Valor inválido"; true }
         } else actual?.chatCatalog ?: true
-        val palabras = if (body.containsKey("catalogWords")) palabras(body["catalogWords"], f) else actual?.catalogWords.orEmpty()
+        val palabras = if (body.containsKey("catalogWords")) frases("catalogWords", body, f, MAX_PALABRAS, LARGO_PALABRA) else actual?.catalogWords.orEmpty()
         val comparar = entero("compareMax", actual?.compareMax ?: COMPARAR_DEFECTO, 1..MAX_COMPARAR, "Entre 1 y $MAX_COMPARAR productos")
+        val estilo = texto("tinoStyle", actual?.tinoStyle) ?: TINO_CLASICO
+        if (estilo !in TINO_ESTILOS) f["tinoStyle"] = "Estilo de Tino: ${TINO_ESTILOS.joinToString(" o ")}"
+        val alResponder = if (body.containsKey("thinkPhrases")) frases("thinkPhrases", body, f, MAX_PENSAMIENTOS, LARGO_PENSAMIENTO)
+            else actual?.thinkPhrases.orEmpty()
+        val alRender = if (body.containsKey("renderPhrases")) frases("renderPhrases", body, f, MAX_PENSAMIENTOS, LARGO_PENSAMIENTO)
+            else actual?.renderPhrases.orEmpty()
 
         return if (f.isEmpty()) {
             Draft(nombre!!, origenes, titulo, color?.uppercase(), idioma, tipos, umbral, retencion, opciones, whatsapp, categorias,
-                catalogoEnChat, palabras, comparar) to f
+                catalogoEnChat, palabras, comparar, estilo, alResponder, alRender) to f
         } else {
             null to f
         }
@@ -163,16 +179,16 @@ object PlannerWidgetRules {
      * ["opciones", "Qué tienen", ...]: frases cortas, sin repetir (sin importar
      * mayusculas), en el orden en que vienen. Las vacias se ignoran.
      */
-    private fun palabras(crudo: Any?, f: MutableMap<String, String>): List<String> {
-        val lista = crudo as? List<*> ?: run { f["catalogWords"] = "Lista inválida"; return emptyList() }
+    private fun frases(campo: String, body: Map<String, Any?>, f: MutableMap<String, String>, max: Int, largo: Int): List<String> {
+        val lista = body[campo] as? List<*> ?: run { f[campo] = "Lista inválida"; return emptyList() }
         val out = mutableListOf<String>()
         for (x in lista) {
             val p = x?.toString()?.trim()?.replace(Regex("\\s+"), " ") ?: continue
             if (p.isEmpty()) continue
-            if (p.length > LARGO_PALABRA) { f["catalogWords"] = "«${p.take(20)}…»: máximo $LARGO_PALABRA caracteres"; return emptyList() }
+            if (p.length > largo) { f[campo] = "«${p.take(20)}…»: máximo $largo caracteres"; return emptyList() }
             if (out.none { it.equals(p, ignoreCase = true) }) out += p
         }
-        if (out.size > MAX_PALABRAS) { f["catalogWords"] = "Máximo $MAX_PALABRAS palabras"; return emptyList() }
+        if (out.size > max) { f[campo] = "Máximo $max frases"; return emptyList() }
         return out
     }
 

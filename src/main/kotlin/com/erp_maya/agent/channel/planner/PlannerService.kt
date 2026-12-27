@@ -106,6 +106,9 @@ open class PlannerService(
             features = PlannerFeaturesView(renders = limiteRenders(w) > 0, contact = w.contactWhatsapp != null),
             poweredByUrl = WebFirma.enlace(poweredByUrl),
             compareMax = w.compareMax,
+            tinoStyle = w.tinoStyle,
+            thinkPhrases = w.thinkPhrases,
+            renderPhrases = w.renderPhrases,
         )
     }
 
@@ -207,6 +210,14 @@ open class PlannerService(
         limitar("pr:$sid", lecturasPorSesion, "Vas muy rápido.")
         val s = sesion(w, sid)
         actualizarSesion(w, s, body)
+        if (body.original == true) sesion(w, sid).let { con ->
+            volverAlOriginal(w, con)
+            // Las marcas que tenia pendientes son parte de esos cambios (las de la foto de su espacio dicen donde va: se quedan).
+            if (con.marks != null && (con.marks.letter != null || con.marks.product != null || con.marks.aside != null)) {
+                val opciones = sesiones.opciones(sid)
+                borrarMarcadas(con, sesiones.guardarMarcas(sid, null, vence(w)) { PlannerMarcas.producto(it, opciones) != con.projectType })
+            }
+        }
         return estado(w, sesion(w, sid))
     }
 
@@ -274,18 +285,24 @@ open class PlannerService(
     open fun crearOpcion(w: PlannerWidget, s: PlannerSessionRow, body: PlannerOptionIn): String {
         val actuales = sesiones.opciones(s.id)
         if (actuales.size >= w.maxOptions) throw maximo(w)
-        val padre = body.from?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }?.let { l ->
+        val pedida = body.from?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }?.let { l ->
             actuales.firstOrNull { it.letter == l } ?: throw WebException(404, "OPTION", "La opción $l no existe")
         }
-        val tipo = tipoProyecto(w, body.projectType ?: padre?.projectType ?: s.projectType
+        // Manda el producto que tiene elegido. Al comparar cambia de uno a otro con un
+        // clic: la letra de otro producto es otro diseño, no lo que esta viendo.
+        val tipo = tipoProyecto(w, body.projectType ?: s.projectType ?: pedida?.projectType
             ?: throw WebException(400, "BAD_SPEC", "Elige el tipo de proyecto"))
+        val padre = pedida?.let { p ->
+            if (p.projectType == tipo.code) p
+            else actuales.firstOrNull { it.letter == s.activeLetter && it.projectType == tipo.code }
+        }
 
         val (opcion, letra) = try {
             val producto = conErp { catalogo.producto(w.tenantId, tipo.productId) }
             val unidad = (producto.product.unit ?: tipo.unit).takeIf { producto.template == null }
             val cambios = OptionChanges(body.params, body.choices, body.preset, body.quantity, body.requests)
             val spec = PlannerSpecs.combinar(
-                tipo.productId, producto.template, padre?.takeIf { it.projectType == tipo.code }?.spec, cambios,
+                tipo.productId, producto.template, padre?.spec, cambios,
                 porArea = PlannerSpecs.porArea(unidad),
             )
             PlannerSpecs.validar(spec, producto.template)
@@ -319,12 +336,62 @@ open class PlannerService(
         if (!sesiones.activar(s.id, l, vence(w))) throw WebException(404, "OPTION", "La opción $l no existe")
     }
 
+    /**
+     * Toco otra vez el producto que ya tenia: vuelve a verlo como en el
+     * catalogo, con las medidas que lleva y sin los cambios que le habia
+     * pedido. Lo que llevaba no se borra (Tino lo puede regresar). Si ya hay una
+     * propuesta asi y sin imagen, es esa; si no, se crea. Su precio es el de
+     * cualquier otra suya con las mismas medidas y elecciones: los cambios
+     * pedidos no entran al total, asi que no hace falta volver al ERP.
+     */
+    open fun volverAlOriginal(w: PlannerWidget, s: PlannerSessionRow) {
+        val opciones = sesiones.opciones(s.id)
+        val suyas = opciones.filter { it.projectType == s.projectType }
+        val lleva = suyas.firstOrNull { it.letter == s.activeLetter } ?: suyas.lastOrNull() ?: return
+        // Las elecciones, como en el catalogo; solo sigue la que la plantilla exige y no trae una por defecto.
+        val plantilla = lleva.spec.templateId?.let { conErp { catalogo.producto(w.tenantId, lleva.spec.productId) }.template }
+        val exigidas = plantilla?.options.orEmpty().filter { it.required == true && it.choices.none { c -> c.isDefault == true } }.map { it.code }
+        val spec = lleva.spec.copy(choices = lleva.spec.choices.filterKeys { it in exigidas }, preset = null, requests = null)
+        suyas.firstOrNull { it.renderStatus == null && PlannerBase.esOriginal(it, opciones) && PlannerBase.mismoPrecio(it.spec, spec) }?.let {
+            activar(w, s, it.letter)
+            // Si ya estaba en la original, lo que llevaba sigue siendo lo de antes.
+            if (it.letter != lleva.letter) sesiones.guardarLoQueLlevaba(s.id, lleva.letter)
+            return
+        }
+        val igual = suyas.firstOrNull { PlannerBase.mismoPrecio(it.spec, spec) }
+        if (igual == null) {
+            crearOpcion(w, s, PlannerOptionIn(projectType = lleva.projectType, params = spec.params, choices = spec.choices, quantity = spec.quantity))
+            sesiones.guardarLoQueLlevaba(s.id, lleva.letter)
+            return
+        }
+        val detalles = igual.details.filter { it.kind != PlannerDetail.REQUEST }.map { it.copy(changed = false) }
+        val fila = igual.copy(
+            letter = "",
+            parentLetter = null,
+            title = PlannerSpecs.titulo(tipoProyecto(w, igual.projectType), detalles, null),
+            summary = PlannerSpecs.resumen(detalles),
+            spec = spec,
+            details = detalles,
+            budgetAtCreation = s.budget,
+            renderStatus = null,
+            renderMediaId = null,
+            renderJobId = null,
+        )
+        val letra = sesiones.guardarOpcion(s.id, w.maxOptions, fila, vence(w)) ?: throw maximo(w)
+        sesiones.guardarLoQueLlevaba(s.id, lleva.letter)
+        log.info("planificador {}: vuelve a la foto original de {} (opción {})", w.publicKey, fila.projectType, letra)
+    }
+
     /** Hubo actividad (p. ej. un mensaje): el diseño se guarda otros N dias desde ahora. */
     open fun tocar(w: PlannerWidget, s: PlannerSessionRow) = sesiones.tocar(s.id, vence(w))
 
     open fun estado(w: PlannerWidget, s: PlannerSessionRow): PlannerStateView {
         val opciones = sesiones.opciones(s.id)
-        val foto = s.photoMediaId?.let { id -> media.leerDatos(id)?.takeIf { it.widgetKey == w.publicKey } }
+        // Vencida en web_media, ya no se muestra (y el render sale sin ella).
+        val foto = fotoDelEspacio(w, s)
+        val activa = opciones.firstOrNull { it.letter == s.activeLetter }
+        // Mientras no tenga su render se ve su imagen anterior (pidio otra) o la de la propuesta de la que salio.
+        val anterior = activa?.takeIf { it.renderStatus != RENDER_LISTO }?.let { conImagen(w, it) ?: ultimaImagen(w, it, opciones, foto?.id) }
         return PlannerStateView(
             session = s.id,
             expiresAt = s.expiresAt.toString(),
@@ -335,27 +402,131 @@ open class PlannerService(
             activeOption = s.activeLetter,
             maxOptions = w.maxOptions,
             renders = PlannerRendersView(s.rendersUsed, limiteRenders(w)),
-            // Vencida en web_media, ya no se muestra (y el render sale sin foto).
             photo = foto?.let { PlannerPhotoView(ruta(w.publicKey, it.id), it.fileName) },
             contact = contacto(w, s, opciones),
             options = opciones.map { o ->
-                vista(o, s.budget, w.fitThresholdPct).copy(render = o.renderStatus?.let { st ->
-                    PlannerRenderView(st, o.renderMediaId?.takeIf { st == RENDER_LISTO }?.let { ruta(w.publicKey, it) })
-                })
+                vista(o, s.budget, w.fitThresholdPct).copy(
+                    render = o.renderStatus?.let { st ->
+                        PlannerRenderView(st, o.renderMediaId?.takeIf { st == RENDER_LISTO }?.let { ruta(w.publicKey, it) })
+                    },
+                    previous = anterior?.takeIf { o === activa }?.let { PlannerPreviousView(it.opcion.letter, ruta(w.publicKey, it.media)) },
+                )
             },
             marks = PlannerMarcas.vigentes(s, opciones)?.let { m ->
-                val activa = opciones.firstOrNull { it.letter == s.activeLetter }
                 PlannerMarksView(
-                    image = ruta(w.publicKey, m.media),
+                    image = m.image ?: ruta(w.publicKey, m.media),
                     letter = m.letter,
-                    forActive = activa != null && PlannerMarcas.aplica(m, activa, opciones),
-                    items = m.items.map { PlannerMarkView(it.n, it.comment, PlannerMarcas.zona(it.points, w.lang), it.points) },
+                    // Las de la foto de su espacio que ya trae la imagen de la que sigue no se vuelven a aplicar.
+                    forActive = activa != null && PlannerMarcas.aplica(m, activa, opciones) &&
+                        (anterior == null || anterior.opcion === activa || m.composite !in anterior.origen.marcas),
+                    items = m.items.map { PlannerMarkView(it.n, it.comment, PlannerMarcas.donde(it, w.lang), it.points, it.more.orEmpty()) },
                 )
             },
         )
     }
 
     open fun opciones(s: PlannerSessionRow): List<PlannerOptionRow> = sesiones.opciones(s.id)
+
+    /**
+     * De que producto habla en este mensaje, si lleva varios: es una sola
+     * conversacion y cambia de uno a otro con un clic, sin escribir nada. Null si
+     * solo ha visto uno.
+     */
+    open fun sobreCual(w: PlannerWidget, s: PlannerSessionRow): String? {
+        val elegido = s.projectType ?: return null
+        if (s.comparing.none { it != elegido } && sesiones.opciones(s.id).none { it.projectType != elegido }) return null
+        return runCatching { tipoProyecto(w, elegido).label }.getOrNull()
+    }
+
+    // ── de que imagen parte cada render ─────────────────────────────────────
+
+    /** La imagen que edita un render, las marcas que aplica y, en la foto de su espacio, el diseño que va ahi. */
+    private class Partida(
+        val base: BaseRender,
+        val media: String? = null,
+        /** Con [BaseRender.RENDER], la propuesta de esa imagen. */
+        val previa: PlannerOptionRow? = null,
+        val marcas: PlannerMarks? = null,
+        val diseno: String? = null,
+    )
+
+    /** Una propuesta anterior con su imagen, y de donde salio esa imagen. */
+    private class ConImagen(val opcion: PlannerOptionRow, val media: String, val origen: OrigenImagen)
+
+    /**
+     * De que imagen parte el render de una propuesta, en este orden:
+     *  1. la que marco con el lapiz, si este render aplica sus marcas;
+     *  2. su ultima imagen: cada cambio se hace sobre lo que ya estaba viendo;
+     *  3. la foto de su espacio, con el diseño que eligio para ponerlo ahi;
+     *  4. la foto del catalogo de su producto: la escogio porque le gusto;
+     *  5. ninguna (un tipo fijo o un producto sin foto): se genera desde cero.
+     */
+    private fun partida(w: PlannerWidget, s: PlannerSessionRow, o: PlannerOptionRow, opciones: List<PlannerOptionRow>, tipo: ProjectType, variasImagenes: Boolean): Partida {
+        val foto = fotoDelEspacio(w, s)?.id
+        // Las del producto de la propuesta, aunque ya este viendo otro.
+        val marcas = PlannerMarcas.vigentes(s.copy(projectType = o.projectType), opciones)?.takeIf { m ->
+            PlannerMarcas.aplica(m, o, opciones) && archivoDe(w, m.media) != null && archivoDe(w, m.composite) != null
+        }
+        if (marcas?.letter != null) {
+            return Partida(BaseRender.RENDER, marcas.media, previa = opciones.firstOrNull { it.letter == marcas.letter }, marcas = marcas)
+        }
+        if (marcas?.product != null) return Partida(BaseRender.CATALOGO, marcas.media, marcas = marcas)
+        // Las de la foto de su espacio valen para todos sus renders: si la ultima imagen ya las trae, se sigue de ella.
+        val ultima = ultimaImagen(w, o, opciones, foto)
+        if (ultima != null && (marcas == null || marcas.composite in ultima.origen.marcas)) {
+            return Partida(BaseRender.RENDER, ultima.media, previa = ultima.opcion)
+        }
+        if (foto != null) {
+            return Partida(BaseRender.ESPACIO, foto, marcas = marcas, diseno = if (variasImagenes) disenoDe(w, s, o, opciones, foto, tipo) else null)
+        }
+        return fotoCatalogo(w, s, tipo)?.let { Partida(BaseRender.CATALOGO, it) } ?: Partida(BaseRender.CERO)
+    }
+
+    /**
+     * La imagen de la propuesta mas cercana de las que salio esta, si es del
+     * mismo lugar: con la foto de su espacio, un render sobre esa foto; sin
+     * ella, uno que no sea sobre una foto que ya quito.
+     */
+    private fun ultimaImagen(w: PlannerWidget, o: PlannerOptionRow, opciones: List<PlannerOptionRow>, foto: String?): ConImagen? =
+        PlannerBase.ancestros(o, opciones).asSequence().mapNotNull { conImagen(w, it) }.firstOrNull { x ->
+            val origen = x.origen.foto
+            if (foto != null) origen == foto else origen == null || esDelCatalogo(archivoDe(w, origen))
+        }
+
+    private fun conImagen(w: PlannerWidget, o: PlannerOptionRow): ConImagen? =
+        o.renderMediaId?.takeIf { archivoDe(w, it) != null }?.let { ConImagen(o, it, sesiones.origen(it)) }
+
+    /** El diseño que va en la foto de su espacio: su ultima imagen en otro lugar o la del catalogo. Null si no hay (o el ERP no la da). */
+    private fun disenoDe(w: PlannerWidget, s: PlannerSessionRow, o: PlannerOptionRow, opciones: List<PlannerOptionRow>, foto: String, tipo: ProjectType): String? =
+        (listOf(o) + PlannerBase.ancestros(o, opciones)).asSequence().mapNotNull { conImagen(w, it) }.firstOrNull { it.origen.foto != foto }?.media
+            ?: runCatching { fotoCatalogo(w, s, tipo) }.getOrNull()
+
+    /**
+     * La foto del catalogo de un producto, copiada a web_media: de ahi la toman
+     * la cola de renders, el lapiz y la pagina del asesor, y sigue siendo la que
+     * eligio aunque la empresa la cambie despues. Una copia por diseño y
+     * version. Null si el producto no tiene foto.
+     */
+    private fun fotoCatalogo(w: PlannerWidget, s: PlannerSessionRow, tipo: ProjectType): String? {
+        val version = tipo.imageVersion ?: return null
+        val nombre = "$FOTO_CATALOGO${tipo.productId}:$version"
+        media.porNombre(w.publicKey, s.id, nombre)?.let { return it }
+        val foto = try {
+            catalogo.foto(w.tenantId, tipo.productId, version, miniatura = false)
+        } catch (e: ErpException) {
+            log.warn("planificador {} sin la foto del producto {}: {}", w.publicKey, tipo.productId, e.message)
+            throw WebException(502, "PHOTO", "No pude traer la foto del catálogo. Intenta de nuevo en un momento.")
+        }
+        return foto?.let { media.guardar(w.publicKey, s.id, WebChatService.KIND_IMAGEN, it.mime, nombre, it.bytes) }
+    }
+
+    /** El nombre lo pone [fotoCatalogo]: el de una foto que sube el visitante no puede llevar «:». */
+    private fun esDelCatalogo(a: WebMediaDatos?): Boolean = a?.fileName?.startsWith(FOTO_CATALOGO) == true
+
+    /** Un archivo de este planificador que sigue disponible. */
+    private fun archivoDe(w: PlannerWidget, mediaId: String): WebMediaDatos? = media.leerDatos(mediaId)?.takeIf { it.widgetKey == w.publicKey }
+
+    private fun fotoDelEspacio(w: PlannerWidget, s: PlannerSessionRow): WebMediaDatos? = s.photoMediaId?.let { archivoDe(w, it) }
 
     // ── foto del espacio y renders ──────────────────────────────────────────
 
@@ -396,10 +567,12 @@ open class PlannerService(
     open fun fotoLeida(s: PlannerSessionRow, mediaId: String) = sesiones.marcarFotoLeida(s.id, mediaId)
 
     /**
-     * Las marcas que dibujo con el lapiz sobre su render o la foto de su
-     * espacio, con lo que cambiaria en cada una. Reemplazan las anteriores; sin
-     * marcas, se quitan. La imagen marcada queda dibujada para el render, que la
-     * recibe junto a la limpia para ubicar cada cambio.
+     * Las marcas que dibujo con el lapiz sobre su render, la foto de su espacio
+     * o la del catalogo del producto que eligio (no hace falta un render para
+     * decir que cambiaria), con lo que cambiaria en cada una. El widget las manda
+     * todas cada vez que termina un comentario: reemplazan las anteriores; sin
+     * marcas, se quitan. La imagen marcada queda dibujada para
+     * el render, que la recibe junto a la limpia para ubicar cada cambio.
      */
     open fun guardarMarcas(llave: String, origin: String?, ip: String, sid: String, body: PlannerMarksIn): PlannerStateView {
         val w = widget(llave, origin)
@@ -409,26 +582,60 @@ open class PlannerService(
         limitar("mk:ip:$ip", marcasPorSesion * 3, "Vas muy rápido.")
         val entrada = body.marks.orEmpty()
         if (entrada.isEmpty()) {
-            if (s.marks != null) sesiones.guardarMarcas(s.id, null, vence(w))
+            if (s.marks != null) borrarMarcadas(s, sesiones.guardarMarcas(s.id, null, vence(w), deOtroProducto(s)))
             return estado(w, sesion(w, sid))
         }
         val items = PlannerMarcas.normalizar(entrada)
-        // Llega la direccion de la imagen que tiene en pantalla (o su id): solo su render o su foto.
-        val mediaId = body.image?.trim()?.substringBefore('?')?.substringAfterLast('/').orEmpty()
-        val letra = if (mediaId.isNotEmpty() && mediaId == s.photoMediaId) null
-        else sesiones.opciones(s.id).firstOrNull { it.renderMediaId == mediaId && it.renderStatus == RENDER_LISTO }?.letter
-            ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
-        val archivo = media.leer(mediaId)?.takeIf { it.widgetKey == w.publicKey && it.sessionRef == s.id }
+        val marcas = imagenMarcada(w, s, body.image?.trim().orEmpty(), items)
+        val archivo = media.leer(marcas.media)?.takeIf { it.widgetKey == w.publicKey && it.sessionRef == s.id }
             ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
         val marcada = try {
             imagenes.desdeImagen(imagenes.lienzo(archivo.bytes).also { PlannerMarcas.dibujar(it, items) })
         } catch (e: ImagenNoSoportadaException) {
-            log.warn("planificador {}: no se pudo marcar la imagen {}: {}", w.publicKey, mediaId, e.message)
+            log.warn("planificador {}: no se pudo marcar la imagen {}: {}", w.publicKey, marcas.media, e.message)
             throw WebException(415, "BAD_IMAGE", "No pude marcar esa imagen. Intenta de nuevo.")
         }
         val id = media.guardar(llave, s.id, WebChatService.KIND_IMAGEN, marcada.mimeType, "marcas.jpg", marcada.bytes)
-        sesiones.guardarMarcas(s.id, PlannerMarks(mediaId, letra, id, items), vence(w))
+        // Las de la foto de su espacio van en los renders de todos: no queda ninguna aparte.
+        val aparte = if (marcas.letter == null && marcas.product == null) { _ -> false } else deOtroProducto(s)
+        borrarMarcadas(s, sesiones.guardarMarcas(s.id, marcas.copy(composite = id), vence(w), aparte))
         return estado(w, sesion(w, sid))
+    }
+
+    /** Las marcas que dejo en los demas productos que compara: siguen ahi cuando vuelva a ellos. */
+    private fun deOtroProducto(s: PlannerSessionRow): (PlannerMarks) -> Boolean {
+        val opciones = sesiones.opciones(s.id)
+        return { m -> PlannerMarcas.producto(m, opciones).let { it != null && it != s.projectType } }
+    }
+
+    /** Las imagenes marcadas de antes ya no sirven (se dibuja otra con cada comentario), salvo que un render las haya usado. */
+    private fun borrarMarcadas(s: PlannerSessionRow, quitadas: List<PlannerMarks>) {
+        quitadas.filter { it.job == null }.forEach { media.borrar(it.composite, s.id) }
+    }
+
+    /**
+     * Las marcas sobre la imagen que tiene en pantalla, por su direccion (o su
+     * id): la foto del catalogo del producto que eligio, la de su espacio o el
+     * render de una de sus propuestas. Falta dibujarlas (`composite`).
+     */
+    private fun imagenMarcada(w: PlannerWidget, s: PlannerSessionRow, direccion: String, items: List<PlannerMark>): PlannerMarks {
+        FOTO_PRODUCTO.find(direccion)?.let { r ->
+            val tipo = tipoProyecto(w, tipoDeProducto(r.groupValues[1].toLong()))
+            // Solo la del que eligio, y mientras no haya foto de su espacio: en pantalla va esa.
+            if (tipo.code != s.projectType || fotoDelEspacio(w, s) != null) throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
+            if (r.groupValues[2] != tipo.imageVersion?.toString()) {
+                throw WebException(404, "IMAGE", "La foto de este producto cambió. Elígelo otra vez en el catálogo para marcar la nueva.")
+            }
+            val copia = fotoCatalogo(w, s, tipo) ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
+            // La foto de su espacio ya vencio: que no le quite el lugar a la que marco.
+            if (s.photoMediaId != null) sesiones.guardarFoto(s.id, null, vence(w))
+            return PlannerMarks(copia, null, "", items, product = tipo.code, image = rutaFoto(w.publicKey, tipo.productId, tipo.imageVersion!!))
+        }
+        val mediaId = direccion.substringBefore('?').substringAfterLast('/')
+        if (mediaId.isNotEmpty() && mediaId == s.photoMediaId) return PlannerMarks(mediaId, null, "", items)
+        val letra = sesiones.opciones(s.id).firstOrNull { it.renderMediaId == mediaId && it.renderStatus == RENDER_LISTO }?.letter
+            ?: throw WebException(404, "IMAGE", IMAGEN_NO_DISPONIBLE)
+        return PlannerMarks(mediaId, letra, "", items)
     }
 
     /** «Ver render» de una opcion. Ademas del tope del diseño, un tope tecnico por dia (IP y planificador). */
@@ -444,8 +651,9 @@ open class PlannerService(
      * Reserva un render de la opcion y lo deja en la cola de renders. Misma regla
      * que el render de la cotizacion: `imagenes.generar_renders` y modelo de
      * imagenes del agente; tope `imagenes.renders_max` por diseño (los fallidos no
-     * cuentan). Si la opcion ya tiene uno listo, hace otra imagen (p. ej. ya con
-     * la foto de su espacio o con un cambio pedido). Devuelve el numero de render,
+     * cuentan). Parte de la imagen que tiene en pantalla ([partida]). Si la
+     * opcion ya tiene uno listo, hace otra imagen (p. ej. ya con la foto de su
+     * espacio o con un cambio pedido). Devuelve el numero de render,
      * o null si ya va uno en camino para esa opcion (no se pide otro).
      * `ip` null = lo pide el agente (el visitante ya paso por el chat).
      */
@@ -475,39 +683,34 @@ open class PlannerService(
         }
         try {
             val conversacion = conversaciones.abrirConversacion(contexto, s.id)
-            // Una foto vencida en web_media no sirve de base: el render sale sin ella.
-            val foto = s.photoMediaId?.takeIf { id -> media.leerDatos(id)?.widgetKey == w.publicKey }
-            // Sus marcas, si este render las aplica: parte de la imagen que marco y lleva la marcada de referencia.
-            val marcas = PlannerMarcas.vigentes(s, opciones)?.takeIf { m ->
-                PlannerMarcas.aplica(m, o, opciones) && media.leerDatos(m.media) != null && media.leerDatos(m.composite) != null
-            }
-            val base = marcas?.media ?: foto
             val tipo = tipoProyecto(w, o.projectType)
             val plantilla = conErp { catalogo.producto(w.tenantId, tipo.productId) }.template
+            // dall-e recibe una sola imagen: ahi el diseño va solo descrito.
+            val de = partida(w, s, o, opciones, tipo, variasImagenes = !modelo.modelName.startsWith("dall-e"))
             val trabajo = renders.encolar(
                 conversationId = conversacion.id,
                 tenantId = w.tenantId,
                 accountRef = cuenta(w.publicKey),
                 recipient = DESTINO_RENDER,
                 modelId = modelo.id,
-                baseMediaId = base ?: SIN_FOTO,
+                baseMediaId = de.media ?: SIN_FOTO,
                 prompt = PlannerRender.instrucciones(
-                    tipo, o, plantilla, s.notes, base != null,
-                    sobreRender = marcas?.letter != null,
-                    marcas = marcas?.items.orEmpty(),
+                    tipo, o, plantilla, s.notes, de.base, de.previa, de.marcas?.items.orEmpty(), conDiseno = de.diseno != null,
                 ),
                 renderNumber = numero,
                 renderMax = maximo,
-                marksMediaId = marcas?.composite,
+                marksMediaId = de.marcas?.composite,
+                referenceMediaId = de.diseno,
             )
             sesiones.asignarTrabajo(s.id, l, trabajo)
-            if (marcas != null) sesiones.marcasEnRender(s.id, trabajo)
-            log.info("planificador {}: render de la opción {} encolado ({} de {}, trabajo {})", w.publicKey, l, numero, maximo, trabajo)
+            de.marcas?.let { sesiones.marcasEnRender(s.id, it.composite, trabajo) }
+            log.info("planificador {}: render de la opción {} encolado ({} de {}, parte de {}, trabajo {})", w.publicKey, l, numero, maximo, de.base, trabajo)
             return numero
         } catch (e: Exception) {
             // No quedo en la cola: no cuenta contra el tope y se puede reintentar.
             sesiones.renderFallido(null, s.id, l)
-            if (e is WebException) throw e
+            // El ERP que no responde habla de precios (PRICING): aqui se pidio una imagen.
+            if (e is WebException && e.code != SIN_PRECIO) throw e
             log.error("planificador {}: no se pudo encolar el render de {}", w.publicKey, l, e)
             throw WebException(502, "RENDER", "No pude pedir el render. Intenta de nuevo en un momento.")
         }
@@ -549,14 +752,15 @@ open class PlannerService(
         val datos: PlannerCompartido.Datos,
         val llave: String,
         val mediaId: String,
-        /** La foto de su espacio sobre la que se hizo el render; null si salió sin foto o ya venció. */
+        /** La foto de la que salió el render (la de su espacio o la del catálogo); null si salió sin foto o ya venció. */
         val fotoId: String? = null,
+        val fotoDelCatalogo: Boolean = false,
     )
 
     /**
      * El render de un enlace corto, con todo el detalle para el asesor: su
      * opción, el semáforo, el presupuesto, las notas, las marcas y las demás
-     * opciones, y la foto de su espacio sobre la que se hizo. Null si venció,
+     * opciones, y la foto de la que salió. Null si venció,
      * si el planificador ya no está activo o si no es un render (la foto que
      * subió el cliente no tiene enlace propio: va en la página de su render).
      */
@@ -589,15 +793,15 @@ open class PlannerService(
             detalles = o.details.map { it.label to it.value },
             notas = s?.notes.orEmpty().map { (k, v) -> PlannerCompartido.etiqueta(k) to v },
             marcas = s?.let { PlannerMarcas.vigentes(it, opciones) }?.items.orEmpty()
-                .map { PlannerMarcas.zona(it.points, w.lang).replaceFirstChar { c -> c.uppercase() } + ": " + it.comment },
+                .map { PlannerMarcas.donde(it, w.lang).replaceFirstChar { c -> c.uppercase() } + ": " + it.comment },
             otras = opciones.filter { it.letter != o.letter }.map {
                 "${it.letter} · ${nombre(it)} — ${it.total?.let(m) ?: PlannerCompartido.porConfirmar(w.lang).lowercase()}"
             },
             referencia = PlannerContacto.referencia(a.sessionRef),
         )
-        // La de ese render, no la última que subió: si la cambió después, el render no es sobre la nueva.
-        val foto = o.renderJobId?.let { sesiones.fotoDeRender(it) }?.takeIf { id -> media.leerDatos(id)?.widgetKey == w.publicKey }
-        return PlannerCompartidoVista(datos, w.publicKey, a.id, foto)
+        // La de esa imagen, no la última que subió: si la cambió después, el render no es sobre la nueva.
+        val foto = sesiones.origen(a.id).foto?.let { archivoDe(w, it) }
+        return PlannerCompartidoVista(datos, w.publicKey, a.id, foto?.id, esDelCatalogo(foto))
     }
 
     /** La página del enlace corto: 200 con el render o 404 «ya no está disponible». */
@@ -608,7 +812,7 @@ open class PlannerService(
         val base = publicUrl.trim().trimEnd('/')
         val url = "$base$RUTA_COMPARTIDO$codigo"
         val foto = v.fotoId?.let { "$base/v1/planner${ruta(v.llave, it)}" }
-        return 200 to PlannerCompartido.pagina(v.datos, url, "$url/imagen.jpg", "$base/v1/planner${ruta(v.llave, v.mediaId)}", firma, foto)
+        return 200 to PlannerCompartido.pagina(v.datos, url, "$url/imagen.jpg", "$base/v1/planner${ruta(v.llave, v.mediaId)}", firma, foto, v.fotoDelCatalogo)
     }
 
     /** La miniatura del render de un enlace corto (liviana: WhatsApp no muestra vistas previas pesadas). Null si venció. */
@@ -705,7 +909,7 @@ open class PlannerService(
         val c = codigo.trim()
         w.projectTypes.firstOrNull { it.code == c }?.let { return it }
         PRODUCTO.matchEntire(c)?.groupValues?.get(1)?.toLongOrNull()?.let { id ->
-            productoDelCatalogo(w, id)?.let { p -> return ProjectType(c, p.name, p.id, p.unit, p.description) }
+            productoDelCatalogo(w, id)?.let { p -> return ProjectType(c, p.name, p.id, p.unit, p.description, p.imageVersion) }
         }
         throw WebException(400, "BAD_SPEC", "Ese tipo de proyecto no está disponible")
     }
@@ -720,12 +924,14 @@ open class PlannerService(
         llamada()
     } catch (e: ErpException) {
         log.warn("planificador sin precios del ERP: {}", e.message)
-        throw WebException(502, "PRICING", "No pude calcular el precio. Intenta de nuevo en un momento.")
+        throw WebException(502, SIN_PRECIO, "No pude calcular el precio. Intenta de nuevo en un momento.")
     }
 
     companion object {
         const val PRICING_OK = "priced"
         const val PRICING_REVIEW = "review"
+        /** El ERP no respondio. */
+        const val SIN_PRECIO = "PRICING"
         const val CONTACTOS_POR_SESION = 10
         const val RENDER_EN_CAMINO = "pending"
         const val RENDER_LISTO = "ready"
@@ -736,6 +942,12 @@ open class PlannerService(
         const val SIN_FOTO = ""
         /** Ruta de una foto o render, relativa a /v1/planner: el widget le antepone su base. */
         fun ruta(llave: String, id: String) = "/$llave/media/$id"
+        /** La foto completa de un producto: la misma direccion que arma el widget (`fotoCompleta`) desde su miniatura. */
+        fun rutaFoto(llave: String, productId: Long, version: Long) = "/$llave/products/$productId/image?v=$version"
+        /** Una direccion de esas: el producto y la version que vio. */
+        private val FOTO_PRODUCTO = Regex("/products/(\\d{1,18})/image\\?(?:[^#]*&)?v=(\\d{1,18})(?:&.*)?$")
+        /** Nombre en web_media de la copia de una foto del catalogo: `catalogo:{producto}:{version}`. */
+        const val FOTO_CATALOGO = "catalogo:"
         /** Prefijo del enlace corto del render: `{direccion publica}/v1/planner/d/{codigo}`. */
         const val RUTA_COMPARTIDO = "/v1/planner/d/"
         const val SIN_SESION = "Tu diseño ya no está disponible. Empieza uno nuevo."

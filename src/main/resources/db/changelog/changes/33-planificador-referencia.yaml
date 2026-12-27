@@ -1,0 +1,47 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # El diseño que eligió, de referencia. Con la foto de su espacio, el render
+  # edita esa foto y necesita ver además el producto del catálogo (o su última
+  # imagen) para ponerlo ahí tal como le gustó. Va como una imagen más del
+  # trabajo; sin foto de su espacio, la del catálogo es la base y no hace falta.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 330-render-jobs-reference-media
+      author: stackline
+      comment: La imagen del diseño que eligió el visitante, de referencia para ponerlo en su espacio (web_media).
+      changes:
+        - addColumn:
+            tableName: render_jobs
+            columns:
+              - column: { name: reference_media_id, type: VARCHAR(120) }
+      rollback:
+        - dropColumn: { tableName: render_jobs, columnName: reference_media_id }
+
+  # Cada cambio parte de la imagen anterior: para saber de qué foto salió una,
+  # se busca el trabajo que la hizo (y el de la anterior…) por su resultado.
+  - changeSet:
+      id: 331-render-jobs-result-media-idx
+      author: stackline
+      comment: Buscar el trabajo que hizo una imagen, para seguirla hasta la foto de la que salió.
+      changes:
+        - createIndex:
+            tableName: render_jobs
+            indexName: idx_render_jobs_result_media
+            columns:
+              - column: { name: result_media_id }
+      rollback:
+        - dropIndex: { tableName: render_jobs, indexName: idx_render_jobs_result_media }
+
+  # Al tocar otra vez el producto vuelve a su foto original y se le ofrece
+  # regresarle lo que llevaba: hay que saber cuál de sus propuestas era.
+  - changeSet:
+      id: 332-planner-sessions-before-original
+      author: stackline
+      comment: La propuesta que tenía en pantalla al volver a la foto original del producto.
+      changes:
+        - addColumn:
+            tableName: planner_sessions
+            columns:
+              - column: { name: before_original_letter, type: VARCHAR(2) }
+      rollback:
+        - dropColumn: { tableName: planner_sessions, columnName: before_original_letter }

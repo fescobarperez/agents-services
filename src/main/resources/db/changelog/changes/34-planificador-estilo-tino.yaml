@@ -1,0 +1,17 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Como se ve Tino en cada planificador. Es siempre el mismo personaje; la
+  # empresa elige en la consola con que acabado: `classic` (blanco, con el
+  # color del planificador) o `wood` (madera de nogal).
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 340-planner-widgets-estilo-tino
+      author: stackline
+      comment: Acabado de Tino en el planificador (classic o wood).
+      changes:
+        - addColumn:
+            tableName: planner_widgets
+            columns:
+              - column: { name: tino_style, type: VARCHAR(20), defaultValue: classic, constraints: { nullable: false } }
+      rollback:
+        - dropColumn: { tableName: planner_widgets, columnName: tino_style }

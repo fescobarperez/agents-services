@@ -55,12 +55,15 @@ open class PlannerChatService(
         // historial la marca se cambia por su lectura, asi Tino la tiene presente
         // en adelante sin volver a leerla. Como en el chat web.
         val foto = planner.fotoSinLeer(w, s)
+        // Con varios productos, cada mensaje queda con el que tenia elegido: asi Tino
+        // no aplica a uno lo que pidio para otro, ni ahora ni al releer la conversacion.
+        val dicho = planner.sobreCual(w, s)?.let { "${PlannerPrompt.sobre(it)} $texto" } ?: texto
         val peticion = TurnRequest(
             channel = PlannerTools.CANAL,
             conversationRef = ConversationRef(externalId = s.id, account = PlannerService.cuenta(llave)),
             input = TurnInput(
                 type = "text",
-                text = if (foto != null) "${LectorImagenes.MARCA_FOTO} $texto" else texto,
+                text = if (foto != null) "${LectorImagenes.MARCA_FOTO} $dicho" else dicho,
                 images = foto?.let { listOf(InputImage(InputImage.SOURCE_WEB, it.id, it.mimeType, clave)) },
             ),
             idempotencyKey = clave,

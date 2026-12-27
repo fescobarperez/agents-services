@@ -78,6 +78,15 @@ open class WebMediaRepository(
         return id
     }
 
+    /** Quita un archivo de esa sesion que ya nadie usa, sin esperar a que venza. */
+    @Transactional
+    open fun borrar(id: String, session: String) {
+        jdbc.prepareStatement("DELETE FROM web_media WHERE id = ? AND session_ref = ?") { st ->
+            st.setString(1, id); st.setString(2, session)
+            st.executeUpdate()
+        }
+    }
+
     /** Null si no existe o ya vencio. */
     @Transactional(readOnly = true)
     open fun leer(id: String): WebMediaArchivo? {
@@ -102,6 +111,20 @@ open class WebMediaRepository(
             ))
         }.firstOrNull()
     }
+
+    /** El archivo mas reciente de la sesion con ese nombre, para reutilizarlo. Null si no hay o esta por vencer. */
+    @Transactional(readOnly = true)
+    open fun porNombre(widgetKey: String, session: String, nombre: String): String? =
+        jdbc.prepareStatement(
+            """
+            SELECT id FROM web_media WHERE widget_key = ? AND session_ref = ? AND file_name = ? AND expires_at > now() + INTERVAL '1 hour'
+            ORDER BY created_at DESC LIMIT 1
+            """.trimIndent(),
+        ) { st ->
+            st.setString(1, widgetKey); st.setString(2, session); st.setString(3, nombre)
+            val rs = st.executeQuery()
+            if (rs.next()) listOf(rs.getString(1)) else emptyList()
+        }.firstOrNull()
 
     /**
      * El codigo corto para compartir el archivo (el render en el WhatsApp al

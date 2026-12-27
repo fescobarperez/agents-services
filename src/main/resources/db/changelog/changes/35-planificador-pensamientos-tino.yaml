@@ -1,0 +1,19 @@
+databaseChangeLog:
+  # ══════════════════════════════════════════════════════════════════════
+  # Lo que Tino va pensando, en su nubecita, mientras el visitante espera: una
+  # lista mientras responde y otra mientras prepara el render. Vacias = las
+  # frases de siempre del planificador, en su idioma.
+  # ══════════════════════════════════════════════════════════════════════
+  - changeSet:
+      id: 350-planner-widgets-pensamientos-tino
+      author: stackline
+      comment: Frases de Tino durante la espera (al responder y al preparar el render).
+      changes:
+        - addColumn:
+            tableName: planner_widgets
+            columns:
+              - column: { name: think_phrases, type: JSONB, defaultValueComputed: "'[]'::jsonb", constraints: { nullable: false } }
+              - column: { name: render_phrases, type: JSONB, defaultValueComputed: "'[]'::jsonb", constraints: { nullable: false } }
+      rollback:
+        - dropColumn: { tableName: planner_widgets, columnName: render_phrases }
+        - dropColumn: { tableName: planner_widgets, columnName: think_phrases }

@@ -29,7 +29,8 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
                    w.name, w.title, w.accent_color, w.lang, w.project_types::text AS project_types,
                    w.category_ids::text AS category_ids, w.fit_threshold_pct,
                    w.retention_days, w.max_options, w.contact_whatsapp, w.chat_catalog,
-                   w.catalog_words::text AS catalog_words, w.compare_max, p.locale
+                   w.catalog_words::text AS catalog_words, w.compare_max, w.tino_style,
+                   w.think_phrases::text AS think_phrases, w.render_phrases::text AS render_phrases, p.locale
             FROM planner_widgets w
             JOIN channels c ON c.id = w.channel_id
             LEFT JOIN agent_tenant_policies p ON p.tenant_id = w.tenant_id
@@ -60,6 +61,9 @@ open class PlannerWidgetRepository(private val jdbc: JdbcOperations, private val
                     chatCatalog = rs.getBoolean("chat_catalog"),
                     catalogWords = textos(rs.getString("catalog_words")),
                     compareMax = rs.getInt("compare_max"),
+                    tinoStyle = rs.getString("tino_style"),
+                    thinkPhrases = textos(rs.getString("think_phrases")),
+                    renderPhrases = textos(rs.getString("render_phrases")),
                 )
             }
             out
@@ -104,7 +108,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         jdbc.prepareStatement(
             """
             SELECT id, channel_id, tenant_id, budget, project_type, notes::text AS notes, active_letter, created_at, expires_at,
-                   photo_media_id, renders_used, marks::text AS marks, comparing::text AS comparing
+                   photo_media_id, renders_used, marks::text AS marks, comparing::text AS comparing, before_original_letter
             FROM planner_sessions WHERE id = ? AND channel_id = ? AND expires_at > now()
             """.trimIndent(),
         ) { st ->
@@ -124,6 +128,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
                 rendersUsed = rs.getInt("renders_used"),
                 marks = leer(rs.getString("marks"), Argument.of(PlannerMarks::class.java)),
                 comparing = leer(rs.getString("comparing"), Argument.listOf(String::class.java)).orEmpty(),
+                beforeOriginal = rs.getString("before_original_letter"),
             ))
         }.firstOrNull()
 
@@ -253,6 +258,14 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         return n > 0
     }
 
+    /** La propuesta que llevaba al volver a la foto original del producto: la que se le regresa si la pide. */
+    @Transactional
+    open fun guardarLoQueLlevaba(sessionId: String, letra: String) {
+        jdbc.prepareStatement("UPDATE planner_sessions SET before_original_letter = ? WHERE id = ?") { st ->
+            st.setString(1, letra); st.setString(2, sessionId); st.executeUpdate()
+        }
+    }
+
     /** La foto del espacio de la sesion (null la quita). */
     @Transactional
     open fun guardarFoto(sessionId: String, mediaId: String?, vence: Instant) {
@@ -262,24 +275,40 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         if (mediaId != null) evento(sessionId, EV_FOTO, mapOf("media" to mediaId))
     }
 
-    /** Las marcas que dibujo sobre una imagen (null las quita). */
+    /**
+     * Las marcas que dibujo sobre una imagen (null las quita). De las que ya
+     * habia siguen solo las que `conservar` acepta (las de otros productos).
+     * Devuelve las que se quitaron.
+     */
     @Transactional
-    open fun guardarMarcas(sessionId: String, marks: PlannerMarks?, vence: Instant) {
-        jdbc.prepareStatement("UPDATE planner_sessions SET marks = ?::jsonb, last_activity_at = now(), expires_at = ? WHERE id = ?") { st ->
-            st.setString(1, marks?.let { json.writeValueAsString(it) })
-            st.setTimestamp(2, Timestamp.from(vence))
-            st.setString(3, sessionId)
-            st.executeUpdate()
+    open fun guardarMarcas(sessionId: String, marks: PlannerMarks?, vence: Instant, conservar: (PlannerMarks) -> Boolean): List<PlannerMarks> {
+        jdbc.prepareStatement("UPDATE planner_sessions SET last_activity_at = now(), expires_at = ? WHERE id = ?") { st ->
+            st.setTimestamp(1, Timestamp.from(vence)); st.setString(2, sessionId); st.executeUpdate()
         }
+        val quitadas = cambiarMarcas(sessionId) { antes -> listOfNotNull(marks) + antes.filter(conservar) }
         evento(sessionId, EV_MARCAS, mapOf("media" to marks?.media, "count" to (marks?.items?.size ?: 0)))
+        return quitadas
     }
 
-    /** El render que aplica las marcas: al salir, las de un render se dan por hechas. */
+    /** El render que aplica las marcas de esa imagen marcada: al salir, las de un render se dan por hechas. */
     @Transactional
-    open fun marcasEnRender(sessionId: String, jobId: Long) {
-        jdbc.prepareStatement(
-            "UPDATE planner_sessions SET marks = jsonb_set(marks, '{job}', to_jsonb(?::bigint)) WHERE id = ? AND marks IS NOT NULL",
-        ) { st -> st.setLong(1, jobId); st.setString(2, sessionId); st.executeUpdate() }
+    open fun marcasEnRender(sessionId: String, composite: String, jobId: Long) {
+        cambiarMarcas(sessionId) { antes -> antes.map { if (it.composite == composite) it.copy(job = jobId) else it } }
+    }
+
+    /** Lee las marcas con candado y las cambia: el lapiz y la cola de renders pueden coincidir. Devuelve las que ya no estan. */
+    private fun cambiarMarcas(sessionId: String, cambio: (List<PlannerMarks>) -> List<PlannerMarks>): List<PlannerMarks> {
+        val antes = jdbc.prepareStatement("SELECT marks::text AS marks FROM planner_sessions WHERE id = ? FOR UPDATE") { st ->
+            st.setString(1, sessionId)
+            val rs = st.executeQuery()
+            if (rs.next()) PlannerMarcas.todas(leer(rs.getString("marks"), Argument.of(PlannerMarks::class.java))) else emptyList()
+        }
+        val ahora = PlannerMarcas.juntas(cambio(antes))
+        jdbc.prepareStatement("UPDATE planner_sessions SET marks = ?::jsonb WHERE id = ?") { st ->
+            st.setString(1, ahora?.let { json.writeValueAsString(it) }); st.setString(2, sessionId); st.executeUpdate()
+        }
+        val quedan = PlannerMarcas.todas(ahora).map { it.composite }.toSet()
+        return antes.filter { it.composite !in quedan }
     }
 
     /** ¿Tino ya vio esta foto del espacio? Se le muestra una sola vez: su lectura queda en la conversacion. */
@@ -354,16 +383,15 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         val listo = jdbc.prepareStatement("UPDATE planner_options SET render_status = 'ready', render_media_id = ? WHERE render_job_id = ?") { st ->
             st.setString(1, mediaId); st.setLong(2, jobId); st.executeUpdate()
         } > 0
-        // Las marcas de un render que este render aplico ya estan en la imagen nueva.
-        // Las de la foto siguen: dicen donde va el proyecto en su espacio.
-        jdbc.prepareStatement(
-            """
-            UPDATE planner_sessions SET marks = NULL
-            WHERE id IN (SELECT session_id FROM planner_options WHERE render_job_id = ?)
-              AND marks->>'letter' IS NOT NULL AND marks->>'job' = ?
-            """.trimIndent(),
-        ) { st -> st.setLong(1, jobId); st.setString(2, jobId.toString()); st.executeUpdate() }
-        // La foto de su espacio vive lo que el render: el asesor la ve junto a él.
+        // Las marcas de un render (o de la foto del catalogo) que este render aplico ya estan en la imagen nueva.
+        // Las de la foto de su espacio siguen: dicen donde va el proyecto.
+        val sesion = jdbc.prepareStatement("SELECT session_id FROM planner_options WHERE render_job_id = ?") { st ->
+            st.setLong(1, jobId)
+            val rs = st.executeQuery()
+            if (rs.next()) listOf(rs.getString("session_id")) else emptyList()
+        }.firstOrNull()
+        if (sesion != null) cambiarMarcas(sesion) { antes -> antes.filterNot { it.job == jobId && (it.letter != null || it.product != null) } }
+        // La foto de la que salio (la de su espacio o la del catalogo) vive lo que el render: el asesor la ve junto a él.
         fotoDeRender(jobId)?.let { foto ->
             jdbc.prepareStatement(
                 """
@@ -376,8 +404,8 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
     }
 
     /**
-     * La foto del espacio sobre la que se hizo un render: la base de su
-     * trabajo o, si partió de otro render (marcas sobre el render), la de ese,
+     * La foto de la que salió un render (la de su espacio o la copia de la del
+     * catálogo): la base de su trabajo o, si partió de otro render, la de ese,
      * hasta llegar a la foto. Null si salió sin foto.
      */
     @Transactional(readOnly = true)
@@ -398,6 +426,34 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
             val rs = st.executeQuery()
             if (rs.next()) listOf(rs.getString(1)) else emptyList()
         }.firstOrNull()?.takeIf { it.isNotBlank() }
+
+    /**
+     * De donde salio la imagen de un render, siguiendo las imagenes de las que
+     * fue partiendo: la foto del principio y las marcas que ya lleva dibujadas.
+     */
+    @Transactional(readOnly = true)
+    open fun origen(mediaId: String): OrigenImagen =
+        jdbc.prepareStatement(
+            """
+            WITH RECURSIVE cadena(media, marcas, paso) AS (
+              SELECT base_media_id, marks_media_id, 1 FROM render_jobs WHERE result_media_id = ?
+              UNION ALL
+              SELECT j.base_media_id, j.marks_media_id, c.paso + 1 FROM cadena c JOIN render_jobs j ON j.result_media_id = c.media
+              WHERE c.media <> '' AND c.paso < $MAX_CADENA_RENDERS
+            )
+            SELECT media, marcas FROM cadena ORDER BY paso
+            """.trimIndent(),
+        ) { st ->
+            st.setString(1, mediaId)
+            val rs = st.executeQuery()
+            var foto: String? = null
+            val marcas = mutableSetOf<String>()
+            while (rs.next()) {
+                foto = rs.getString("media").takeIf { it.isNotBlank() }
+                rs.getString("marcas")?.let { marcas += it }
+            }
+            OrigenImagen(foto, marcas)
+        }
 
     /**
      * No se pudo (o no se pudo encolar): se descuenta del tope. Si la opcion
@@ -502,7 +558,7 @@ open class PlannerSessionRepository(private val jdbc: JdbcOperations, private va
         const val PREFIJO = "ps_"
         val ID = Regex("^ps_[A-Za-z0-9]{32}$")
         const val MAX_LETRAS = 26
-        /** Cuántos renders encadenados (marcas sobre un render) se recorren para llegar a la foto. */
+        /** Cuántos renders encadenados (cada cambio parte de la imagen anterior) se recorren para llegar a la foto. */
         const val MAX_CADENA_RENDERS = 20
 
         const val EV_INICIO = "session_started"

@@ -68,3 +68,9 @@ databaseChangeLog:
       file: db/changelog/changes/31-lecturas-internas-con-clientes.yaml
   - include:
       file: db/changelog/changes/32-planificador-comparar.yaml
+  - include:
+      file: db/changelog/changes/33-planificador-referencia.yaml
+  - include:
+      file: db/changelog/changes/34-planificador-estilo-tino.yaml
+  - include:
+      file: db/changelog/changes/35-planificador-pensamientos-tino.yaml

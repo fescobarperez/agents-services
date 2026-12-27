@@ -21,6 +21,8 @@ data class RenderJob(
     val attempts: Int,
     /** La imagen con las marcas del visitante (web_media): segunda imagen del render. */
     val marksMediaId: String? = null,
+    /** El diseño que eligio el visitante (web_media), de referencia para ponerlo en su espacio: la ultima imagen. */
+    val referenceMediaId: String? = null,
 )
 
 /** Donde se encolan los renders (la tabla; en pruebas, un doble). */
@@ -36,6 +38,7 @@ interface ColaRenders {
         renderNumber: Int,
         renderMax: Int,
         marksMediaId: String? = null,
+        referenceMediaId: String? = null,
     ): Long
 }
 
@@ -94,6 +97,7 @@ open class RenderJobRepository(private val jdbc: JdbcOperations) : ColaRenders, 
         renderNumber: Int,
         renderMax: Int,
         marksMediaId: String?,
+        referenceMediaId: String?,
     ): Long = jdbc.prepareStatement(SQL_ENCOLAR) { stmt ->
         stmt.setLong(1, conversationId)
         stmt.setLong(2, tenantId)
@@ -105,6 +109,7 @@ open class RenderJobRepository(private val jdbc: JdbcOperations) : ColaRenders, 
         stmt.setInt(8, renderNumber)
         stmt.setInt(9, renderMax)
         stmt.setString(10, marksMediaId)
+        stmt.setString(11, referenceMediaId)
         val rs = stmt.executeQuery()
         check(rs.next()) { "El render no se encolo" }
         rs.getLong(1)
@@ -131,6 +136,7 @@ open class RenderJobRepository(private val jdbc: JdbcOperations) : ColaRenders, 
                     renderMax = rs.getInt("render_max"),
                     attempts = rs.getInt("attempts"),
                     marksMediaId = rs.getString("marks_media_id"),
+                    referenceMediaId = rs.getString("reference_media_id"),
                 )
             }
             filas
@@ -186,8 +192,8 @@ open class RenderJobRepository(private val jdbc: JdbcOperations) : ColaRenders, 
 
         const val SQL_ENCOLAR = """
             INSERT INTO render_jobs (conversation_id, tenant_id, account_ref, recipient, model_id,
-                                     base_media_id, prompt, render_number, render_max, marks_media_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     base_media_id, prompt, render_number, render_max, marks_media_id, reference_media_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id
         """
 
@@ -202,7 +208,7 @@ open class RenderJobRepository(private val jdbc: JdbcOperations) : ColaRenders, 
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, conversation_id, tenant_id, account_ref, recipient, model_id, base_media_id,
-                      prompt, render_number, render_max, attempts, marks_media_id
+                      prompt, render_number, render_max, attempts, marks_media_id, reference_media_id
         """
 
         const val SQL_TERMINAR = """

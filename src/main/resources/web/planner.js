@@ -31,6 +31,8 @@
   var ACCENT = /^#[0-9a-f]{6}$/i.test(script.getAttribute('data-accent') || '') ? script.getAttribute('data-accent') : null;
   var STORE = 'stackline-planner:' + KEY;
   var MAX_HIST = 40;
+  /** Marca de lo que se arrastra desde la misma página (traeArchivo). */
+  var DE_LA_PAGINA = 'application/x-stackline-pagina';
 
   var T = {
     es: {
@@ -52,6 +54,10 @@
       photoErr: 'No pude subir la foto. Intenta de nuevo.', photoType: 'Solo fotos JPG, PNG o WEBP.', photoRemove: 'Quitar foto',
       attach: 'Adjuntar una foto de tu espacio',
       renderHere: 'Tu render aparece aquí', renderHint: 'Confirma los detalles y toca «Ver render».', renderHintFirst: 'Aparece cuando armes tu propuesta.',
+      // Tino flotante mientras se espera: la primera frase dice qué pasa; las demás se turnan (la empresa puede poner las suyas).
+      thinkFirst: 'Leyendo tu mensaje…', waitLong: 'Me está tomando un poquito más, sigo en eso…',
+      thinkPhrases: ['Mmm, déjame pensar…', 'Tomando nota de lo que pides…', 'Sacando el metro…', 'Imaginando cómo quedaría…', 'Afilando el lápiz…', 'Dándole vueltas a tu idea…', 'Me gusta por dónde va esto…', 'Ordenando las ideas…'],
+      renderPhrases: ['Acomodando la luz…', 'Buscando el mejor ángulo…', 'Mezclando los colores…', 'Poniendo cada cosa en su lugar…', 'Un toque aquí, otro allá…', 'Cuidando los detalles…', 'Dando un paso atrás para verlo mejor…', 'Ya quiero que lo veas…'],
       renderWait: 'Preparando tu render…', renderWaitHint: 'Tarda unos segundos.', renderFail: 'No pude generar el render. Intenta de nuevo.',
       pillFits: 'te sobran {m}', pillTight: 'justo en tu presupuesto', pillOver: 'se pasa por {m}',
       pillRequest: '+ cambio por confirmar',
@@ -64,7 +70,7 @@
       loadingProducts: 'Cargando productos…', noProducts: 'Por ahora no hay productos en esta categoría.',
       perUnit: '{p} / {u}', priceTbd: 'Precio por confirmar', measures: 'Medidas de tu espacio',
       length: 'Largo (m)', depth: 'Fondo (m)', qty: 'Cantidad', areaIs: 'Área: {a} m²',
-      build: 'Armar mi propuesta', rebuild: 'Probar estas medidas', rebuildQty: 'Probar esta cantidad', reference: 'Foto de referencia',
+      build: 'Armar mi propuesta', rebuild: 'Probar estas medidas', rebuildQty: 'Probar esta cantidad', reference: 'Foto del catálogo', lastImage: 'Tu última imagen',
       badNumber: 'Escribe medidas mayores que cero.',
       powered: 'Con tecnología de Corvex',
       viewFull: 'Ver imagen completa', close: 'Cerrar', zoomIn: 'Acercar', zoomOut: 'Alejar', fit: 'Ajustar a la pantalla',
@@ -74,9 +80,12 @@
       markCount1: '1 marca', markCountN: '{n} marcas', markDone: 'Listo', markDelete: 'Quitar marca',
       markOpen: 'Ver o editar la marca {n}', markWrite: 'Escribe el cambio',
       markPlaceholder: '¿Qué cambiarías aquí?', markUndo: 'Deshacer', markClear: 'Borrar todas', markRemove: 'Quitar la marca {n}',
-      markSend: 'Enviar a {n}', markSave: 'Guardar marcas', markDrop: 'Quitar las marcas',
-      markMissing: 'Escribe qué cambiarías en la marca {n}.', markMax: 'Puedes hacer hasta {n} marcas.',
-      markMsg1: 'Marqué 1 cosa en la imagen: {l}', markMsgN: 'Marqué {n} cosas en la imagen: {l}',
+      markKnown: '{t} ya lo sabe', markSaved: 'guardado', markSaving: 'guardando…', markLeave: 'Toca ✕ otra vez para salir sin guardar.',
+      markMissing: 'Falta escribir qué cambiarías en la marca {n}: sin comentario no se guarda.', markMax: 'Puedes hacer hasta {n} marcas.',
+      markLines: '¿Qué cambiarías en estos {n} lugares?', markGroup: 'Si va en varios lugares, dibuja las otras líneas antes de escribir.',
+      markAddLine: 'Agregar línea', markAddHint: 'Dibuja la otra línea de la marca {n}.', markMaxLines: 'Escribe el comentario de la marca {n} para seguir dibujando.',
+      markPlaces: '(en {n} lugares)',
+      markMsg1: 'Marqué 1 cosa en la imagen{p}: {l}', markMsgN: 'Marqué {n} cosas en la imagen{p}: {l}', markOf: ' de {p}',
       markHide: 'Ocultar marcas', markShow: 'Mostrar marcas',
       seeRenderMarks: 'Ver render con tus marcas', anotherRenderMarks: 'Otra imagen con tus marcas (quedan {n})',
       startTitle: '¿Cómo quieres planificar tu proyecto?', startHint: 'Elige una forma de empezar. En todas ves precios reales.',
@@ -97,14 +106,17 @@
       pickTitleN: 'Elige hasta {n} productos', pickHintN: 'Los ves uno por uno en tu diseño y te quedas con el que más te guste.',
       pickNoneN: 'Marca un producto, o hasta {n} para compararlos', pickCount: '{u} de {n}', pickLater: 'En tu diseño eliges con cuál te quedas.',
       pickMax: 'Puedes comparar hasta {n} productos. Quita uno para agregar otro.', pickRemove: 'Quitar {p}', pickDone: 'Listo',
-      cmpLabel: 'Productos que estás comparando', cmpSee: 'Ver {p}', cmpChosen: 'Elegido', cmpChoose: 'Elegir este', cmpAdd: 'Agregar', cmpAddLong: 'Agregar otro producto para comparar',
-      cmpNoPhoto: 'Este producto aún no tiene foto',
-      cmpHello: 'Apartaste {n} productos. Míralos con las miniaturas y toca «Elegir este» en el que más te guste. Si dudas entre ellos, pregúntame.',
-      cmpHelloOne: 'Este es el producto que apartaste. Toca «Elegir este» para armar tu propuesta o agrega otros para comparar.',
+      cmpLabel: 'Productos que estás comparando', cmpSee: 'Elegir {p}', cmpChosen: 'Elegido', cmpAdd: 'Agregar', cmpAddLong: 'Agregar otro producto para comparar',
+      cmpHello: 'Apartaste {n} productos. Ahora ves {p}: toca otra miniatura para cambiar de producto. Cuéntame qué le cambiarías y armo tu propuesta; si dudas entre ellos, pregúntame.',
+      cmpHelloOne: 'Ahora ves {p}. Cuéntame qué le cambiarías y armo tu propuesta, o agrega otros productos para comparar.',
+      cmpNow: 'Ahora ves {p}. Cuéntame qué le cambiarías y armo tu propuesta.',
+      cmpNowDraw: 'Ahora ves {p}. Cuéntame qué le cambiarías, o márcalo con el lápiz, y armo tu propuesta.',
       cmpHelloNone: 'Agrega un producto del catálogo para empezar, o cuéntame qué te gustaría construir.',
-      cmpPlaceholder: 'Pregunta por estos productos…',
       cmpDropTitle: '¿Quitar {p}?', cmpDropBody: 'Es el producto que elegiste: su propuesta deja de verse. Si lo eliges otra vez, vuelve.', cmpDropYes: 'Quitar',
       catTitle: 'Del catálogo', catAll: 'Ver todo', catClose: 'Cerrar el catálogo', catOpen: 'Ver el catálogo', catSearch: 'Buscar en el catálogo', catNone: 'Nada coincide con «{q}»', pickMsg: 'Me interesa: {p}',
+      backOriginal: 'Volvemos a {p} como está en el catálogo, sin los cambios que llevabas.',
+      backDraw: 'Marca con el lápiz lo que cambiarías o dímelo aquí; si prefieres lo que llevabas, te lo regreso.',
+      backTell: 'Dime qué cambiarías; si prefieres lo que llevabas, te lo regreso.',
     },
     en: {
       title: 'Project planner', note: 'Estimated total prices · an advisor confirms the final quote',
@@ -125,6 +137,9 @@
       photoErr: 'The photo could not be uploaded. Please try again.', photoType: 'Only JPG, PNG or WEBP photos.', photoRemove: 'Remove photo',
       attach: 'Attach a photo of your space',
       renderHere: 'Your render shows up here', renderHint: 'Confirm the details and tap “See render”.', renderHintFirst: 'It shows up once you build your proposal.',
+      thinkFirst: 'Reading your message…', waitLong: 'This is taking me a little longer, still on it…',
+      thinkPhrases: ['Hmm, let me think…', 'Taking note of what you want…', 'Getting my tape measure…', 'Picturing how it would look…', 'Sharpening my pencil…', 'Turning your idea over…', 'I like where this is going…', 'Putting my thoughts in order…'],
+      renderPhrases: ['Setting up the light…', 'Finding the best angle…', 'Mixing the colors…', 'Putting everything in its place…', 'A touch here, a touch there…', 'Looking after the details…', 'Taking a step back to see it better…', 'I can’t wait for you to see it…'],
       renderWait: 'Preparing your render…', renderWaitHint: 'It takes a few seconds.', renderFail: 'The render could not be made. Please try again.',
       pillFits: '{m} to spare', pillTight: 'right at your budget', pillOver: '{m} over budget',
       pillRequest: '+ change to be confirmed',
@@ -138,7 +153,7 @@
       loadingProducts: 'Loading products…', noProducts: 'There are no products in this category yet.',
       perUnit: '{p} / {u}', priceTbd: 'Price to be confirmed', measures: 'Your space',
       length: 'Length (m)', depth: 'Depth (m)', qty: 'Quantity', areaIs: 'Area: {a} m²',
-      build: 'Build my proposal', rebuild: 'Try these measures', rebuildQty: 'Try this quantity', reference: 'Reference photo',
+      build: 'Build my proposal', rebuild: 'Try these measures', rebuildQty: 'Try this quantity', reference: 'Catalog photo', lastImage: 'Your latest image',
       badNumber: 'Enter measures greater than zero.',
       powered: 'Powered by Corvex',
       viewFull: 'View full image', close: 'Close', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to screen',
@@ -148,9 +163,12 @@
       markCount1: '1 mark', markCountN: '{n} marks', markDone: 'Done', markDelete: 'Remove mark',
       markOpen: 'View or edit mark {n}', markWrite: 'Describe the change',
       markPlaceholder: 'What would you change here?', markUndo: 'Undo', markClear: 'Clear all', markRemove: 'Remove mark {n}',
-      markSend: 'Send to {n}', markSave: 'Save marks', markDrop: 'Remove the marks',
-      markMissing: 'Write what you would change at mark {n}.', markMax: 'You can make up to {n} marks.',
-      markMsg1: 'I marked 1 thing on the image: {l}', markMsgN: 'I marked {n} things on the image: {l}',
+      markKnown: '{t} already knows', markSaved: 'saved', markSaving: 'saving…', markLeave: 'Tap ✕ again to leave without saving.',
+      markMissing: 'Mark {n} still needs a comment: without one it is not saved.', markMax: 'You can make up to {n} marks.',
+      markLines: 'What would you change in these {n} places?', markGroup: 'If it goes in several places, draw the other lines before writing.',
+      markAddLine: 'Add line', markAddHint: 'Draw the other line of mark {n}.', markMaxLines: 'Write the comment for mark {n} to keep drawing.',
+      markPlaces: '(in {n} places)',
+      markMsg1: 'I marked 1 thing on the image{p}: {l}', markMsgN: 'I marked {n} things on the image{p}: {l}', markOf: ' of {p}',
       markHide: 'Hide marks', markShow: 'Show marks',
       seeRenderMarks: 'See render with your marks', anotherRenderMarks: 'Another image with your marks ({n} left)',
       startTitle: 'How do you want to plan your project?', startHint: 'Pick a way to start. You get real prices either way.',
@@ -171,14 +189,17 @@
       pickTitleN: 'Choose up to {n} products', pickHintN: 'You see them one by one in your design and keep the one you like most.',
       pickNoneN: 'Pick one product, or up to {n} to compare them', pickCount: '{u} of {n}', pickLater: 'You choose which one to keep in your design.',
       pickMax: 'You can compare up to {n} products. Remove one to add another.', pickRemove: 'Remove {p}', pickDone: 'Done',
-      cmpLabel: 'Products you are comparing', cmpSee: 'See {p}', cmpChosen: 'Chosen', cmpChoose: 'Choose this one', cmpAdd: 'Add', cmpAddLong: 'Add another product to compare',
-      cmpNoPhoto: 'This product has no photo yet',
-      cmpHello: 'You set aside {n} products. Look at them with the thumbnails and tap “Choose this one” on your favorite. If you are torn between them, ask me.',
-      cmpHelloOne: 'This is the product you set aside. Tap “Choose this one” to build your proposal, or add others to compare.',
+      cmpLabel: 'Products you are comparing', cmpSee: 'Choose {p}', cmpChosen: 'Chosen', cmpAdd: 'Add', cmpAddLong: 'Add another product to compare',
+      cmpHello: 'You set aside {n} products. You are now looking at {p}: tap another thumbnail to switch. Tell me what you would change and I will put together your proposal; if you are torn between them, ask me.',
+      cmpHelloOne: 'You are now looking at {p}. Tell me what you would change and I will put together your proposal, or add other products to compare.',
+      cmpNow: 'You are now looking at {p}. Tell me what you would change and I will put together your proposal.',
+      cmpNowDraw: 'You are now looking at {p}. Tell me what you would change, or mark it with the pencil, and I will put together your proposal.',
       cmpHelloNone: 'Add a product from the catalog to start, or tell me what you would like to build.',
-      cmpPlaceholder: 'Ask about these products…',
       cmpDropTitle: 'Remove {p}?', cmpDropBody: 'It is the product you chose: its proposal will no longer show. If you choose it again, it comes back.', cmpDropYes: 'Remove',
       catTitle: 'From the catalog', catAll: 'See all', catClose: 'Close the catalog', catOpen: 'Browse the catalog', catSearch: 'Search the catalog', catNone: 'Nothing matches “{q}”', pickMsg: 'I’m interested in: {p}',
+      backOriginal: 'Back to {p} as it is in the catalog, without the changes you had.',
+      backDraw: 'Mark what you would change with the pencil or tell me here; if you prefer what you had, I can bring it back.',
+      backTell: 'Tell me what you would change; if you prefer what you had, I can bring it back.',
     },
   }[LANG];
 
@@ -196,15 +217,21 @@
   var ocupado = false;
   /** El presupuesto que escribió mientras había algo en curso: se guarda al terminar. */
   var presupuestoPendiente = null;
+  // Lo que marcó mientras Tino respondía: se le cuenta al terminar.
+  var marcasPorContar = null;
   /** Si está apretando un botón del planificador, y qué hacer al soltarlo. */
   var pulsando = false, trasSoltar = null;
   var escribiendo = false;
+  // Entre que toca «Ver render» y que el servidor confirma que va en camino.
+  var pidiendoRender = false;
   var aviso = null;
   /** Mientras un render está en camino se consulta el estado cada pocos segundos. */
   var consulta = null, consultaHasta = 0;
   // Las marcas sobre la imagen del escenario se pueden ocultar (solo en esta pantalla).
   var marcasOcultas = false;
   var MAX_LADO = 1600, CALIDAD = 0.82, CADA_MS = 3000, ESPERA_MAX_MS = 180000;
+  // Cada cuánto cambia de pensamiento Tino y desde cuándo avisa que está tardando más.
+  var PENSAR_MS = 2800, TARDA_MS = { mensaje: 20000, render: 45000 };
   /** Productos de cada categoría (la lista del servidor), mientras la página está abierta. */
   var productos = {}, cargando = {}, fallos = {};
   /**
@@ -292,9 +319,11 @@
   /**
    * Tino de cuerpo completo: el mismo personaje del chat web (widget.js), con
    * sus colores sacados del color del planificador. `id` distingue el filtro
-   * del halo, porque en la página aparece más de una vez.
+   * del halo, porque en la página aparece más de una vez. La empresa elige en
+   * la consola si va de blanco o de madera (config.tinoStyle).
    */
   function tino(color, id) {
+    if (config && config.tinoStyle === 'wood') return tinoMadera(id);
     var ojo = ACCENT || mezclar(color, '#ffffff', 0.7);
     var marca = ACCENT ? mezclar(ACCENT, '#000000', 0.25) : color;
     var contorno = mezclar(color, '#000000', 0.35);
@@ -317,6 +346,82 @@
       '<rect x="18" y="15" width="28" height="20" rx="7" fill="#17151C"/>' +
       '<rect x="21" y="18" width="5" height="2.2" rx="1.1" fill="#3A3540"/>' +
       '<circle class="t-eye t-fb t-blink" cx="33" cy="25" r="3.6" fill="' + ojo + '"/>' +
+      '</g></g></g></svg>';
+  }
+
+  /**
+   * El mismo Tino (silueta, proporciones y gota del pecho) en madera de nogal:
+   * vetas y brillo, base crema, brazos y pies de metal y una pantalla celeste
+   * con dos ojos y sonrisa. Sus colores son los del material, no los del planificador.
+   */
+  function tinoMadera(id) {
+    var k = 'pl-nogal-' + id + '-';
+    var CABEZA = 'M32 6a20 20 0 1 1-20 20V6z', GOTA = 'M12 4a8 8 0 1 1-8 8V4z', OSCURO = '#2C190F';
+    var CUERPO = '<rect x="20.5" y="41" width="23" height="22" rx="8.5"';
+    var filo = ' stroke="' + OSCURO + '" stroke-width="1.5"';
+    function de(n) { return 'url(#' + k + n + ')'; }
+    /** Degradado: cada tono es [posición, color, opacidad]. */
+    function tono(tipo, n, forma, tonos) {
+      return '<' + tipo + 'Gradient id="' + k + n + '" ' + forma + '>' + tonos.map(function (s) {
+        return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] === undefined ? '' : ' stop-opacity="' + s[2] + '"') + '/>';
+      }).join('') + '</' + tipo + 'Gradient>';
+    }
+    function recorte(n, figura) { return '<clipPath id="' + k + n + '">' + figura + '</clipPath>'; }
+    function linea(d, color, opacidad, ancho) {
+      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-opacity="' + opacidad + '" stroke-width="' + ancho + '" stroke-linecap="round"/>';
+    }
+    function pierna(x) {
+      return '<rect x="' + x + '" y="61" width="6.5" height="13" rx="3.2" fill="' + de('metal') + '"' + filo + '/>' +
+        '<path d="M' + (x + 0.75) + ' 68.4h5v2.4a2.5 2.5 0 0 1-5 0z" fill="#1B130D"/>' + linea('M' + (x + 1.7) + ' 68.6h2.4', '#CDB79F', 0.7, 0.7);
+    }
+    function brazo(x) {
+      return '<rect x="' + x + '" y="44" width="6" height="16" rx="3" fill="' + de('metal') + '"' + filo + '/>' +
+        '<path d="M' + (x + 0.6) + ' 50.4h4.8" stroke="#17100B"/>' + linea('M' + (x + 1.9) + ' 46.4v2.4M' + (x + 1.9) + ' 52.4v3.4', '#E9D7C2', 0.75, 0.9);
+    }
+    function luz(x) { return '<circle cx="' + x + '" cy="23.6" r="6.6" fill="' + de('luz') + '"/>'; }
+    function ojo(x) {
+      return '<ellipse cx="' + x + '" cy="23.6" rx="2.9" ry="3.3" fill="' + de('ojo') + '"/><circle cx="' + (x + 1) + '" cy="22.5" r=".95" fill="#F4FCFF"/>';
+    }
+    var enDiagonal = 'x1="0" x2="1" y1="0" y2="1"';
+    return '<svg viewBox="-6 -4 76 84" focusable="false" aria-hidden="true"><defs>' +
+      '<filter id="' + k + 'halo" x="-20%" y="-20%" width="140%" height="140%">' +
+      '<feMorphology in="SourceAlpha" operator="dilate" radius="1.6" result="borde"/>' +
+      '<feFlood flood-color="#F6F2EA"/><feComposite in2="borde" operator="in" result="halo"/>' +
+      '<feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      tono('radial', 'nogal', 'gradientUnits="userSpaceOnUse" cx="21" cy="16" r="36"', [[0, '#B98A6B'], [0.3, '#8A5C41'], [0.66, '#623E29'], [1, '#442918']]) +
+      tono('linear', 'duela', '', [[0, '#A87A5D'], [0.3, '#7F4E31'], [0.7, '#673B1E'], [1, '#46270F']]) +
+      tono('linear', 'crema', enDiagonal, [[0, '#F3DCC5'], [0.5, '#DDBD9F'], [1, '#A98462']]) +
+      tono('linear', 'aro', enDiagonal, [[0, '#C79A7D'], [0.45, '#7A4F38'], [1, '#4C2E1E']]) +
+      tono('linear', 'metal', '', [[0, '#836E5A'], [0.45, '#4A392B'], [1, '#241A12']]) +
+      tono('linear', 'cobre', enDiagonal, [[0, '#F0C9AF'], [1, '#C08E72']]) +
+      tono('radial', 'ojo', 'cx=".42" cy=".38" r=".7"', [[0, '#DDF3FD'], [0.5, '#9BD3EC'], [1, '#5FAFD2']]) +
+      tono('radial', 'luz', '', [[0, '#49B4E0', 0.55], [1, '#49B4E0', 0]]) +
+      recorte('cabeza', '<path d="' + CABEZA + '"/>') + recorte('cuerpo', CUERPO + '/>') +
+      recorte('pantalla', '<rect x="18" y="15" width="28" height="20" rx="7"/>') + '</defs>' +
+      '<g filter="' + de('halo') + '"><g class="t-bob">' + pierna(24) + pierna(33.5) +
+      '<g class="t-arm t-arm-l">' + brazo(15) + '</g>' +
+      '<g class="t-arm t-arm-r"><g class="t-wave">' + brazo(43) + '</g></g>' +
+      // Cuerpo: duelas, base crema, la sombra que le hace la cabeza y la gota en relieve.
+      CUERPO + ' fill="' + de('duela') + '"/><g clip-path="' + de('cuerpo') + '">' +
+      linea('M26.6 41q-1.7 11 .3 22M37.4 41q1.7 11-.3 22', OSCURO, 0.75, 0.8) + linea('M27.6 41q-1.6 11 .3 22M38.5 41q1.6 11-.3 22', '#D9AE90', 0.4, 0.5) +
+      linea('M23.6 44q-.8 6 .1 11M41 45q.7 5 0 9', '#3A1F0F', 0.4, 0.5) +
+      '<path d="M19 48.6q1.6 9.3 13 9.3t13-9.3V65H19z" fill="' + de('crema') + '" stroke="' + OSCURO + '" stroke-width=".9"/>' +
+      linea('M22.2 55.4q2 3.6 6 4.7', '#FFF6EC', 0.75, 0.9) +
+      '<ellipse cx="32" cy="43.6" rx="13" ry="4.6" fill="#1C0F08" fill-opacity=".45"/></g>' + CUERPO + ' fill="none"' + filo + '/>' +
+      '<g transform="translate(26.5 46.1) scale(.46)"><path d="' + GOTA + '" transform="translate(1 1.4)" fill="' + OSCURO + '" fill-opacity=".7"/>' +
+      '<path d="' + GOTA + '" fill="' + de('cobre') + '" stroke="#4A2A18" stroke-width="1.2"/></g>' +
+      // Cabeza: vetas y brillo, el aro y la pantalla.
+      '<g class="t-head"><path d="' + CABEZA + '" fill="' + de('nogal') + '"/><g clip-path="' + de('cabeza') + '">' +
+      linea('M14 9q12 0 24-1M13 12.5q13-3 30-1M13.4 27q-.6 10 6 16M15.5 24q-1.5 12 9 20M49 17q3 9-1 17M46.5 38q-6 6-15 6.5M44 41.5q-6 4-13 4', '#2F1A0E', 0.38, 0.6) +
+      linea('M14 10.4q12-.4 26-.6M14.5 26q-1 11 7.5 17.5M47.8 18q2.6 8-.8 15.5M44 39.7q-6 4-12 4.2', '#E3B797', 0.32, 0.55) +
+      linea('M13.5 24V8', '#FFF1E2', 0.6, 1) + linea('M50 34a19 19 0 0 1-15 11', '#E8BD9D', 0.45, 1) +
+      '<ellipse cx="17.5" cy="11.3" rx="3" ry="1.5" transform="rotate(-32 17.5 11.3)" fill="#FFF3E6" fill-opacity=".5"/></g>' +
+      '<path d="' + CABEZA + '" fill="none"' + filo + ' stroke-linejoin="round"/>' +
+      '<rect x="16.3" y="13.3" width="31.4" height="23.4" rx="8.6" fill="' + de('aro') + '" stroke="' + OSCURO + '" stroke-width=".7"/>' +
+      '<rect x="18" y="15" width="28" height="20" rx="7" fill="#101417"/><g clip-path="' + de('pantalla') + '">' +
+      '<path d="M18 15h13l-7 20h-6z" fill="#fff" fill-opacity=".045"/>' + luz(26.8) + luz(37.6) +
+      '<g class="t-eye t-fb t-blink">' + ojo(26.8) + ojo(37.6) + '</g>' + linea('M29.1 29.3q3.1 2.9 6.2 0', '#8FD0EA', 1, 1.5) + '</g>' +
+      '<rect x="20.8" y="17.3" width="5.2" height="1.7" rx=".85" fill="#fff" fill-opacity=".32"/>' +
       '</g></g></g></svg>';
   }
 
@@ -513,13 +618,34 @@
     '.head h2{font-size:18px}.htit small{white-space:nowrap}.hright{flex-wrap:nowrap;align-items:flex-end;gap:10px}.presu{min-width:0}.reset{flex:none;padding:10px;margin-bottom:2px}.reset .rtxt{display:none}.reset svg{width:17px;height:17px}',
     '.render .pildora{border-radius:14px;align-items:flex-start}.render .pildora i{margin-top:4px}.render .pildora span{white-space:normal}}',
     // Tino, en la barra del planificador: su figura junto al título y, debajo, que responde en segundos.
-    '.hleft{display:flex;align-items:center;gap:12px;min-width:0}.hleft .tino svg{width:34px;height:38px}',
+    '.hleft{display:flex;align-items:center;gap:12px;min-width:0}.hleft .tino svg{width:46px;height:51px}',
     '.htit{display:flex;flex-direction:column;min-width:0}',
     '.htit small{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-top:2px}',
     ".htit small::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok)}",
     '.tino{line-height:0;flex:none}.tino svg{display:block;overflow:visible}',
     '.typing{align-self:flex-start;display:flex;align-items:flex-end;gap:8px}',
-    '.typing .tino svg{width:24px;height:27px}',
+    '.typing .tino svg{width:46px;height:51px}',
+    // La nubecita de lo que va pensando: el cuerpo, sus bultos y las dos burbujas que bajan hacia Tino.
+    '.nube{position:relative;display:inline-block;padding:13px 20px;border-radius:26px;background:#fff;color:var(--ink);font-size:15px;font-weight:600;line-height:1.3;text-align:left;filter:drop-shadow(0 4px 12px rgba(31,27,23,.2))}',
+    '.nube i{position:absolute;border-radius:50%;background:#fff}',
+    '.nube i:nth-child(1){left:12%;top:-11px;width:36px;height:36px}.nube i:nth-child(2){left:36%;top:-18px;width:48px;height:48px}.nube i:nth-child(3){right:13%;top:-10px;width:34px;height:34px}',
+    '.nube i:nth-child(4){right:24%;bottom:-8px;width:32px;height:32px}.nube i:nth-child(5){left:2px;bottom:-11px;width:14px;height:14px}.nube i:nth-child(6){left:-13px;bottom:-22px;width:8px;height:8px}',
+    '.nube .nt{position:relative;display:block;transition:opacity .2s ease,transform .2s ease}.nube .nt.cambia{opacity:0;transform:translateY(5px)}',
+    '.typing .nube{margin:14px 0 24px 8px;max-width:230px;font-size:14px}.typing .dots{display:none}',
+    // Con render, Tino flota en grande sobre el escenario, en la parte que el chat deja libre; en el chat quedan los tres puntos.
+    '.espera{position:absolute;z-index:3;left:0;right:calc(clamp(380px,46%,600px) + 36px);bottom:48px;display:flex;align-items:flex-end;justify-content:center;gap:16px;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s ease,visibility 0s linear .3s}',
+    '.espera.on{opacity:1;visibility:visible;transition:opacity .3s ease .15s}',
+    '.espera .tino{animation:pl-flota 3.2s ease-in-out infinite}.espera .tino svg{width:112px;height:124px}',
+    '.espera .nube{margin-bottom:92px;max-width:230px;animation:pl-flota 3.2s ease-in-out -.5s infinite}',
+    '.body.con-cajon .espera{left:304px}',
+    // Con el catálogo abierto queda una franja angosta: la nube va encima de Tino. Si ni así cabe, los dos suben a lo que el chat deja libre arriba.
+    '@container (min-width:1000px) and (max-width:1299px){.body.con-cajon .espera{flex-direction:column-reverse;align-items:center;gap:0}.body.con-cajon .espera .nube{margin-bottom:26px;max-width:168px;padding:12px 16px;font-size:14px;text-align:center}',
+    '.body.con-cajon .espera .nube i:nth-child(5){left:calc(50% - 10px);bottom:-13px}.body.con-cajon .espera .nube i:nth-child(6){left:calc(50% - 3px);bottom:-24px}}',
+    '@container (min-width:820px) and (max-width:999px){.body.con-cajon .espera{right:14px;top:64px;bottom:auto}.body.con-cajon .espera .tino svg{width:88px;height:97px}.body.con-cajon .espera .nube{margin-bottom:62px}}',
+    '@keyframes pl-flota{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-10px) rotate(1deg)}}',
+    '@container (min-width:820px){.center.con-render .typing .tino,.center.con-render .typing .nube{display:none}.center.con-render .typing .dots{display:flex}}',
+    // Angosto: el chat va debajo del escenario, así que al escribir Tino piensa ahí, donde está mirando; con el render, sobre el escenario.
+    '@container (max-width:819px){.espera,.body.con-cajon .espera{left:16px;right:16px;top:20px;bottom:auto;height:246px;gap:12px}.espera.en-mensaje{display:none}.espera .tino svg{width:88px;height:97px}.espera .nube{margin-bottom:70px;max-width:190px;font-size:14px}}',
     '.dots{background:#fff;border:1px solid var(--line);border-radius:14px;border-bottom-left-radius:4px;padding:10px 12px;display:flex;gap:4px}',
     '.dots i{width:7px;height:7px;border-radius:50%;background:#b9aeb2;animation:pl-dot 1.2s infinite}',
     '.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}',
@@ -531,7 +657,7 @@
     '.t-arm{transform-box:view-box}.t-arm-l{transform-origin:18px 47px;transform:rotate(8deg)}.t-arm-r{transform-origin:46px 47px;transform:rotate(-8deg)}',
     '@keyframes t-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}',
     '@keyframes t-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(1.2px)}}',
-    '@media (prefers-reduced-motion:reduce){.t-blink,.t-bob,.dots i{animation:none}}',
+    '@media (prefers-reduced-motion:reduce){.t-blink,.t-bob,.dots i,.espera .tino,.espera .nube{animation:none}.nube .nt,.espera,.espera.on{transition:none}}',
     // Un solo campo, como el chat web: clip, texto y enviar dentro del mismo borde.
     '.ask{display:flex;align-items:flex-end;gap:4px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:4px}',
     '.ask:focus-within{border-color:var(--c)}',
@@ -603,13 +729,15 @@
     // Abajo a la izquierda: abajo a la derecha lo tapa el chat.
     '.render .tag{position:absolute;left:14px;bottom:14px;background:rgba(31,27,23,.82);color:#fff;border-radius:8px;padding:5px 10px;font-size:12px}',
     '.render .tag.arriba{top:14px;bottom:auto}.render.con-pildora .tag.arriba{top:52px}',
+    // Sus imágenes no se seleccionan ni se arrastran (ver dragstart en montar).
+    '.pl img{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}',
     // Arrastrando una imagen: el escenario se vuelve la zona donde soltarla (por encima del chat).
     '.capa{position:absolute;inset:12px;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;',
     'border:2px dashed var(--c);border-radius:14px;background:rgba(255,255,255,.9);color:var(--ink);pointer-events:none}',
     '.capa .ic{width:56px;height:56px;border-radius:50%}.capa .ic svg{width:28px;height:28px}',
     '.capa b{font-size:18px}.capa span{color:var(--muted);font-size:14px}',
     '.center.arrastrando>.render{z-index:5}.center.arrastrando .capa{display:flex}',
-    // Con la foto subida (sin render todavía): su aviso de espera o de fallo, arriba al centro.
+    // Sobre la imagen de la que sale el render: su aviso de espera o de fallo, arriba al centro.
     '.rwait{position:absolute;left:50%;top:28%;transform:translateX(-50%);background:rgba(255,255,255,.94);border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px rgba(31,27,23,.14);max-width:80%}',
     '.rwait b{display:block;font-size:15px}.rwait span{color:var(--muted);font-size:13px}',
     '.spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--c);border-radius:50%;margin:0 auto 10px;animation:pl-spin 1s linear infinite}',
@@ -633,7 +761,9 @@
     '.start{background:radial-gradient(80% 55% at 50% 0%,var(--c-soft),transparent 72%)}',
     '.start h3{font-size:30px}',
     '.shead{display:flex;flex-direction:column;align-items:center}',
-    '.hola{display:flex;align-items:flex-end;gap:10px;margin-bottom:14px}.hola .tino svg{width:44px;height:50px}',
+    // Grande, para que se vea su cara; el globo sale a la altura de la cabeza.
+    '.hola{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}.hola .tino svg{width:132px;height:146px}',
+    '.hola .globo{margin-top:26px;padding:12px 18px;font-size:16px}',
     '.globo{background:#fff;border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:9px 14px;font-size:14px;color:var(--ink);box-shadow:0 4px 14px rgba(31,27,23,.06);text-align:left}',
     '.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;width:100%;max-width:980px}',
     '.mode{display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;background:#fff;border:1px solid var(--line);border-radius:20px;padding:0;overflow:hidden;color:var(--ink);box-shadow:0 2px 10px rgba(31,27,23,.04);transition:border-color .15s,box-shadow .2s,transform .2s}',
@@ -716,15 +846,15 @@
     '.ficha .fz{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;padding:0;background:rgba(31,27,23,.62);color:#fff;font-size:17px;line-height:1;opacity:0;transition:opacity .15s,background .15s}',
     '.ficha:hover .fz,.ficha .fz:focus-visible{opacity:1}.ficha .fz:hover{background:rgba(31,27,23,.9)}.ficha .fz:focus-visible{outline:2px solid #fff;outline-offset:-4px}',
     '@media (hover:none){.ficha .fz{opacity:1}}',
-    // ── comparar en el planificador: miniaturas de los apartados y la ficha del que está viendo ──
-    // Sobre el escenario, abajo a la izquierda (el chat flota a la derecha); en contenedores
-    // angostos, entre la foto y el chat. Las miniaturas no se mueven al cambiar de producto.
+    // ── comparar en el planificador: miniaturas de los apartados ──
+    // Sobre el escenario, arriba a la derecha, junto al lápiz y ⤢; en contenedores angostos, entre
+    // la foto y el chat. No se mueven al cambiar de producto.
     '.comp{display:flex;flex-direction:column;gap:10px;min-width:0}.comp[hidden]{display:none}',
     '.minis{display:flex;flex-wrap:wrap;gap:10px}',
     '.mini{position:relative;flex:none}',
     '.mini .ver{display:block;width:84px;height:58px;padding:0;border:2px solid #fff;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#dfe7ee,#efe6d8);box-shadow:0 2px 8px rgba(31,27,23,.22);transition:box-shadow .15s}',
     '.mini .ver img{display:block;width:100%;height:100%;object-fit:cover}',
-    '.mini .ver:hover{box-shadow:0 0 0 2px var(--c-mid),0 2px 8px rgba(31,27,23,.22)}.mini .ver:focus-visible{outline:2px solid var(--c);outline-offset:3px}',
+    '.mini .ver:hover:not(:disabled){box-shadow:0 0 0 2px var(--c-mid),0 2px 8px rgba(31,27,23,.22)}.mini .ver:disabled{opacity:.6;cursor:default}.mini .ver:focus-visible{outline:2px solid var(--c);outline-offset:3px}',
     '.mini.on .ver{box-shadow:0 0 0 3px var(--c),0 2px 8px rgba(31,27,23,.22)}',
     // El elegido, con su palomita: uno solo.
     '.mini .ok{position:absolute;left:5px;bottom:5px;width:22px;height:22px;border-radius:50%;background:var(--c);color:var(--on);display:grid;place-items:center;box-shadow:0 0 0 2px #fff;pointer-events:none}.mini .ok svg{width:13px;height:13px}',
@@ -732,24 +862,30 @@
     ".mini .x::after{content:'';position:absolute;inset:-7px}.mini .x:hover:not(:disabled){background:var(--c);color:var(--on)}.mini .x:focus-visible{outline:2px solid var(--c);outline-offset:1px}.mini .x:disabled{opacity:.5;cursor:default}",
     '.mas{flex:none;width:84px;height:58px;border:1.5px dashed var(--c);border-radius:12px;padding:0;background:rgba(255,255,255,.94);color:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:700;line-height:1.2}',
     '.mas i{font-style:normal;font-weight:400;font-size:20px;line-height:1}.mas:hover:not(:disabled){background:var(--c-soft)}.mas:focus-visible{outline:2px solid var(--c);outline-offset:2px}.mas:disabled{opacity:.55;cursor:default}',
+    // Sin escenario (el planificador no hace renders) no hay dónde ver el producto: su ficha, con la foto.
     '.visto{display:flex;flex-direction:column;gap:4px;background:#fff;border-radius:16px;padding:14px 16px 16px;text-align:left;box-shadow:0 6px 22px rgba(31,27,23,.18)}',
     '.visto b{font-size:17px;line-height:1.3;overflow-wrap:anywhere}',
     '.visto small{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
     '.visto .fpr{font-size:14px;font-weight:700;color:var(--c)}.visto .fpr.tbd{font-weight:400;font-size:13px;color:var(--muted)}',
-    '.visto .primary{margin-top:8px;padding:10px 20px;font-size:14px}.visto .primary:disabled{opacity:.55;cursor:default;filter:none}.visto .primary:focus-visible{outline:2px solid var(--c);outline-offset:2px}',
-    // Sin escenario (el planificador no hace renders), la foto va en la ficha.
     '.visto .vf{display:block;width:100%;aspect-ratio:3/2;max-height:220px;object-fit:cover;border-radius:10px;margin-bottom:6px;cursor:zoom-in}',
     '@container (min-width:820px){',
-    '.center.con-render>.comp{position:absolute;z-index:2;left:38px;bottom:38px;width:376px;max-width:calc(100% - clamp(380px,46%,600px) - 90px);flex-direction:column-reverse;gap:16px}',
-    // La etiqueta del render estaba en esa esquina: sube, debajo de la píldora del precio.
+    '.center.con-render>.comp:not([hidden]){display:contents}',
+    // De a tres por fila: con más (la consola permite hasta cinco), otra fila, sin llegar al chat.
+    '.center.con-render>.comp>.minis{position:absolute;z-index:2;top:38px;right:140px;width:max-content;max-width:272px;justify-content:flex-end}',
+    // El ojo de las marcas aparece y desaparece: va debajo de ⤢ para que las miniaturas no se corran.
+    '.center.con-comp .render .ojo{top:60px;right:14px}',
+    // La píldora del precio termina donde empiezan las miniaturas (hasta tres, contando «Agregar»).
+    '.center.con-comp .render .pildora{max-width:calc(100% - 418px)}',
+    // La etiqueta de la imagen, siempre debajo de la píldora: no salta al pasar de una foto a un render.
     '.center.con-comp .render .tag:not(.arriba){top:14px;bottom:auto}.center.con-comp .render.con-pildora .tag:not(.arriba){top:52px}',
     '.center:not(.con-render)>.comp{transition:margin-left .26s ease}.body.con-cajon>.center:not(.con-render)>.comp{margin-left:304px}',
-    '.body.con-cajon>.center.con-render>.comp{visibility:hidden}',
+    // Con el cajón abierto, las miniaturas siguen a la vista si hay ancho para ellas y la píldora.
+    '.body.con-cajon>.center.con-render>.comp{visibility:hidden}.body.con-cajon>.center.con-comp .render .pildora{max-width:calc(100% - 376px)}',
     // Ahí la ficha va acostada: la foto a la izquierda, completa, y el chat conserva su alto.
-    '.visto.con-foto{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto 1fr auto;column-gap:20px;align-items:start;justify-items:start}',
-    '.visto.con-foto .vf{grid-row:1/-1;margin:0}.visto.con-foto>:not(.vf){grid-column:2}.visto.con-foto .primary{min-width:200px}}',
-    '@container (max-width:819px){.visto{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:12px 14px;border:1px solid var(--line);box-shadow:none}',
-    '.visto b{font-size:15px}.visto small{grid-row:3;grid-column:1/-1;margin-top:4px;-webkit-line-clamp:2}.visto .primary{grid-column:2;grid-row:1/3;margin-top:0;white-space:nowrap}.visto .vf{grid-column:1/-1;grid-row:1}.visto.con-foto .primary{grid-row:2/4}.visto.con-foto small{grid-row:4}',
+    '.visto.con-foto{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:20px;align-items:start;justify-items:start}',
+    '.visto.con-foto .vf{grid-row:1/-1;margin:0}.visto.con-foto>:not(.vf){grid-column:2}}',
+    '@container (min-width:1100px){.body.con-cajon>.center.con-render>.comp>.minis{visibility:visible}.body.con-cajon>.center.con-comp .render .pildora{max-width:calc(100% - 714px)}}',
+    '@container (max-width:819px){.visto{padding:12px 14px;border:1px solid var(--line);box-shadow:none}.visto b{font-size:15px}.visto small{-webkit-line-clamp:2}',
     '.minis{padding-top:4px}.mini .ver{border-color:var(--line);border-width:1px}}',
     '@media (prefers-reduced-motion:reduce){.mini .ver,.center:not(.con-render)>.comp{transition:none}}',
     // Mientras cargan: la silueta de las tarjetas.
@@ -787,7 +923,7 @@
     // Angosto: las formas de planificar en filas compactas (ícono a la izquierda), una debajo de otra.
     '@container (max-width:819px){.start,.step{min-height:0;padding:28px 16px;gap:22px}.start h3,.step h3{font-size:21px}.pick img{height:220px}.step .primary{align-self:stretch}',
     '.modes{gap:12px}.mode{flex-direction:row;align-items:flex-start;gap:14px;padding:16px;border-radius:18px}.prev{display:none}.mode .ic{display:grid;width:44px;height:44px}',
-    '.mb{padding:0;gap:4px}.mode b{font-size:16px}.mode small{font-size:13px}.mode .go{font-size:13px}.start h3{font-size:22px}.hola{margin-bottom:10px}.perks{flex-direction:column;align-items:flex-start;gap:6px}}',
+    '.mb{padding:0;gap:4px}.mode b{font-size:16px}.mode small{font-size:13px}.mode .go{font-size:13px}.start h3{font-size:22px}.hola{margin-bottom:10px;gap:8px}.hola .tino svg{width:104px;height:115px}.hola .globo{margin-top:16px;padding:10px 14px;font-size:15px}.perks{flex-direction:column;align-items:flex-start;gap:6px}}',
     // Una columna en contenedores angostos (el ancho del bloque, no de la ventana):
     // chat y render → presupuesto y proyecto → propuesta y detalles → botones.
     '@container (max-width:819px){.body,.body.sin-izq{grid-template-columns:1fr;height:auto}.left{overflow:visible}.prods{flex:none;max-height:340px}.center{order:1;overflow:visible}.left{order:2;border-right:0;border-top:1px solid var(--line)}',
@@ -877,6 +1013,12 @@
     else script.parentNode.insertBefore(host, script.nextSibling);
     root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
     root.addEventListener('pointerdown', function () { pulsando = true; }, true);
+    // Sus imágenes no se arrastran: al soltarlas pasarían por una foto que el visitante trae de su carpeta.
+    root.addEventListener('dragstart', function (e) { if (e.target && e.target.tagName === 'IMG') e.preventDefault(); });
+    // Las del resto de la página sí, pero van marcadas para reconocerlas (traeArchivo).
+    document.addEventListener('dragstart', function (e) {
+      try { e.dataTransfer.setData(DE_LA_PAGINA, '1'); } catch (x) { /* el navegador no lo permite: se tratan como archivo */ }
+    });
     // Al soltar fuera del planificador también termina; el clic ya se despachó cuando corre trasSoltar.
     window.addEventListener('pointerup', soltar, true);
     window.addEventListener('pointercancel', soltar, true);
@@ -1017,6 +1159,19 @@
       ui.comp.setAttribute('aria-label', T.cmpLabel);
       ui.comp.hidden = true;
       center.appendChild(ui.comp);
+    }
+    // Tino flotando con su nubecita mientras responde o prepara el render. Fuera de lo que se
+    // vuelve a pintar, para que no se reinicie su animación. Es adorno: lo que pasa ya se anuncia aparte.
+    if (config.chat && ui.render) {
+      ui.espera = el('div', 'espera');
+      ui.espera.setAttribute('aria-hidden', 'true');
+      var flota = el('span', 'tino');
+      flota.innerHTML = tino(color, 'flota');
+      ui.espera.appendChild(flota);
+      var suNube = nube();
+      ui.espera.appendChild(suNube.caja);
+      ui.pensando = suNube.texto;
+      center.appendChild(ui.espera);
     }
     // El chat en su propio contenedor: mensajes, cambios rápidos, foto adjunta y donde se escribe.
     var chat = el('div', 'chat');
@@ -1353,9 +1508,10 @@
       zona.appendChild(ic);
       zona.appendChild(el('b', null, T.imageDrop));
       zona.appendChild(el('small', null, T.imageFormats));
-      zona.addEventListener('dragover', function (e) { e.preventDefault(); zona.classList.add('over'); });
+      zona.addEventListener('dragover', function (e) { if (!traeArchivo(e)) return; e.preventDefault(); zona.classList.add('over'); });
       zona.addEventListener('dragleave', function () { zona.classList.remove('over'); });
       zona.addEventListener('drop', function (e) {
+        if (!traeArchivo(e)) return;
         e.preventDefault();
         zona.classList.remove('over');
         var f0 = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
@@ -1582,7 +1738,8 @@
   }
 
   /** La foto completa de un producto: la lista trae la miniatura, muy chica para una tarjeta grande. */
-  function fotoCompleta(p) { return url(p.image.replace('size=thumb&', '')); }
+  function rutaCompleta(p) { return p.image.replace('size=thumb&', ''); }
+  function fotoCompleta(p) { return url(rutaCompleta(p)); }
 
   /** La tarjeta grande de un producto: foto, nombre, resumen y precio de referencia. */
   function ficha(p) {
@@ -1687,8 +1844,8 @@
   /**
    * Siguiente: crea el diseño y abre el planificador de siempre. Con un producto,
    * ya elegido: con chat se lo cuenta a Tino («Me interesa: …»), como al elegirlo
-   * desde el cajón. Con varios, ninguno queda elegido: los ve uno por uno y Tino
-   * espera a que toque «Elegir este». Si algo falla, sigue en este paso.
+   * desde el cajón. Con varios, queda elegido el primero y cambia con las
+   * miniaturas (ver elegirVisto). Si algo falla, sigue en este paso.
    */
   function empezarConCatalogo() {
     var ms = vitrina.marcados;
@@ -1698,8 +1855,7 @@
     vitrina.error = null;
     vitrina.tope = false;
     pintarMarcados();
-    var cuerpo = {};
-    if (uno) cuerpo.projectType = p.type;
+    var cuerpo = { projectType: p.type };
     if (maxVistos() > 1) cuerpo.compare = ms.map(function (m) { return m.type; });
     var sesion = local.session ? Promise.resolve({ ok: true }) : pedir('POST', '/sessions', {}).then(function (res) {
       if (res.ok) local.session = res.data.session;
@@ -1719,7 +1875,7 @@
       estado = res.data;
       local.mode = 'catalog';
       local.cat = local.catVivo = categoriaDe(p);
-      if (uno) local.prod = resumen(p);
+      local.prod = resumen(p);
       local.vistos = ms.map(resumen);
       local.viendo = null;
       // Ya eligió: el cajón empieza cerrado y sale con la pestaña de la izquierda.
@@ -1737,9 +1893,11 @@
   // ── comparar productos ──────────────────────────────────────────────────
   /**
    * El visitante aparta hasta config.compareMax productos (lo dice la consola)
-   * para verlos uno por uno. local.vistos: los apartados; local.viendo: el que
-   * mira ahora. Mirar no elige: el elegido es uno solo, el de la sesión
-   * (estado.projectType), y con él se arman las medidas, la propuesta y el render.
+   * para verlos uno por uno (local.vistos). El que está en pantalla es el elegido
+   * (estado.projectType): con él se arman las medidas, la propuesta y el render, y
+   * se cambia con un clic en su miniatura. local.ultimas: la propuesta en que iba
+   * cada uno. local.viendo: con la foto de su espacio, el producto cuya foto del
+   * catálogo se ve en vez de ella (al tocar su miniatura).
    */
   function maxVistos() { return Math.max(1, Number(config.compareMax) || 1); }
 
@@ -1770,25 +1928,14 @@
   }
 
   /**
-   * El producto que está mirando sin haberlo elegido (el que tocó o, si aún no
-   * elige, el primero). null: en pantalla va el elegido, con su propuesta y su render.
-   */
-  function mirando() {
-    if (!comparando() || !estado) return null;
-    var v = local.viendo ? apartado(local.viendo) : null;
-    if (v && v.type !== estado.projectType) return v;
-    return estado.projectType ? null : vistos()[0] || null;
-  }
-
-  /**
    * Tras cada respuesta: el elegido siempre está entre los apartados (Tino o el
    * cajón pueden elegir otro; si ya no cabe, toma el lugar del elegido anterior)
-   * y, si cambió el elegido o su propuesta, se vuelve a ver ese.
+   * y se recuerda en cuál de sus propuestas va, para volver a ella.
    */
   function ponerAlDia() {
     if (!comparando() || !estado) return;
     var t = estado.projectType || null, max = maxVistos();
-    var lista = local.vistos || [], antes = JSON.stringify([lista, local.viendo, local.elegido, local.propuesta]);
+    var lista = local.vistos || [], antes = JSON.stringify([lista, local.viendo, local.elegido, local.propuesta, local.ultimas]);
     var cambio = false;
     // La empresa bajó el máximo desde la última vez: el elegido se queda.
     if (lista.length > max) {
@@ -1811,7 +1958,11 @@
     local.vistos = lista;
     local.elegido = t;
     local.propuesta = estado.activeOption || null;
-    if (JSON.stringify([local.vistos, local.viendo, local.elegido, local.propuesta]) !== antes) guardar();
+    if (t && local.propuesta) {
+      local.ultimas = Object.assign({}, local.ultimas);
+      local.ultimas[t] = local.propuesta;
+    }
+    if (JSON.stringify([local.vistos, local.viendo, local.elegido, local.propuesta, local.ultimas]) !== antes) guardar();
     if (cambio) avisarVistos();
   }
 
@@ -1821,7 +1972,7 @@
     pedir('POST', ruta('/update'), { compare: (local.vistos || []).map(function (v) { return v.type; }) });
   }
 
-  /** Las miniaturas (ver, quitar, agregar) y la ficha del que está mirando, con «Elegir este». */
+  /** Las miniaturas de los apartados: un clic elige; también se quitan (×) y se agregan otros. */
   function pintarComparar() {
     if (!ui.comp) return;
     var si = comparando();
@@ -1831,15 +1982,18 @@
     var foco = ui.comp.contains(root.activeElement) ? root.activeElement.getAttribute('data-foco') : null;
     ui.comp.textContent = '';
     if (!si) return;
-    var vs = vistos(), v = mirando();
+    var vs = vistos();
     var fila = el('div', 'minis');
     vs.forEach(function (p) {
-      var elegido = p.type === estado.projectType, on = v ? v.type === p.type : elegido;
-      var caja = el('div', 'mini' + (on ? ' on' : ''));
-      var ver = botonLibre('ver', null, function () { local.viendo = elegido ? null : p.type; guardar(); pintar(); });
+      var elegido = p.type === estado.projectType;
+      var caja = el('div', 'mini' + (elegido ? ' on' : ''));
+      var ver = botonLibre('ver', null, function () { elegirVisto(p); });
       ver.title = p.name;
-      ver.setAttribute('aria-label', f(T.cmpSee, { p: p.name }) + (elegido ? ' · ' + T.cmpChosen : ''));
-      ver.setAttribute('aria-pressed', on ? 'true' : 'false');
+      ver.setAttribute('aria-label', elegido ? p.name + ' · ' + T.cmpChosen : f(T.cmpSee, { p: p.name }));
+      ver.setAttribute('aria-pressed', elegido ? 'true' : 'false');
+      // Cambiar de producto cambia el diseño en el servidor: espera a que termine lo que está en curso
+      // (si lo que está en curso es otro cambio de producto, no: ver elegirVisto).
+      ver.disabled = ocupado && !elegido && !eligiendo;
       ver.setAttribute('data-foco', 'ver:' + p.type);
       if (p.image) ver.appendChild(miniatura(p));
       caja.appendChild(ver);
@@ -1853,7 +2007,7 @@
       x.title = f(T.pickRemove, { p: p.name });
       x.setAttribute('aria-label', x.title);
       x.setAttribute('data-foco', 'x:' + p.type);
-      // Quitar el elegido cambia el diseño en el servidor: espera a que termine lo que está en curso.
+      // Quitar el elegido también cambia el diseño: espera igual.
       x.disabled = elegido && ocupado;
       caja.appendChild(x);
       fila.appendChild(caja);
@@ -1869,9 +2023,11 @@
       fila.appendChild(mas);
     }
     ui.comp.appendChild(fila);
+    // Sin escenario: la ficha del elegido, mientras no tenga propuesta.
+    var v = !ui.render && vs.length > 1 && !activa() ? productoElegido() : null;
     if (v) {
       var tarj = el('div', 'visto');
-      if (!ui.render && v.image) {
+      if (v.image) {
         var vf = el('img', 'vf');
         vf.src = fotoCompleta(v);
         vf.alt = v.name;
@@ -1883,10 +2039,6 @@
       tarj.appendChild(el('b', null, v.name));
       tarj.appendChild(el('span', 'fpr' + (v.price == null ? ' tbd' : ''), precioLista(v)));
       if (v.summary) tarj.appendChild(el('small', null, v.summary));
-      var este = boton('primary', T.cmpChoose, function () { elegirDelChat(v); });
-      este.setAttribute('data-foco', 'elegir');
-      este.disabled = ocupado;
-      tarj.appendChild(este);
       ui.comp.appendChild(tarj);
     }
     if (foco) enfocarComparar(foco);
@@ -1897,12 +2049,87 @@
     if (n) n.focus({ preventScroll: true });
   }
 
-  /** La × de una miniatura. Si es el elegido y ya tiene propuesta, se confirma: deja de verse con él. */
+  /** El cambio de producto que se está guardando ({luego}: el que tocó mientras tanto), o null. */
+  var eligiendo = null;
+
+  /**
+   * Un clic en la miniatura: ese producto queda elegido y en pantalla, en la
+   * propuesta en que iba o, si aún no tiene, con su foto del catálogo. Pasar de
+   * uno a otro es comparar, así que no le escribe a Tino: no gasta una respuesta
+   * ni hay que esperarla (con su siguiente mensaje, él ya sabe cuál tiene en
+   * pantalla). `lista`: los apartados, si cambiaron al agregar o quitar.
+   */
+  function elegirVisto(p, lista) {
+    // Tocó otra mientras se guardaba la anterior: al terminar, sigue con la última que tocó.
+    if (eligiendo && !lista) { eligiendo.luego = p; return; }
+    if (ocupado || !estado) return;
+    if (!lista && p.type === estado.projectType) {
+      // Es el que ya ve: si estaba viendo su foto del catálogo, vuelve a la de su espacio.
+      if (local.viendo) { local.viendo = null; guardar(); pintar(); }
+      return;
+    }
+    var previo = { estado: estado, vistos: local.vistos, prod: local.prod, viendo: local.viendo };
+    var suyas = estado.options.filter(function (o) { return o.projectType === p.type; }).map(function (o) { return o.letter; });
+    var iba = (local.ultimas || {})[p.type];
+    var letra = suyas.indexOf(iba) >= 0 ? iba : suyas[suyas.length - 1] || null;
+    function poner(d) {
+      estado = d;
+      local.elegido = d.projectType || null;
+      local.propuesta = d.activeOption || null;
+      local.viendo = d.photo ? p.type : null;
+      guardar();
+    }
+    if (lista) local.vistos = lista;
+    local.prod = resumen(p);
+    // Se ve ya; la respuesta del servidor (que consulta el producto en el ERP) lo confirma.
+    poner(Object.assign({}, estado, { projectType: p.type, activeOption: letra, marks: null }));
+    var turno = eligiendo = { luego: null };
+    ocupar(true);
+    var cuerpo = { projectType: p.type };
+    if (lista) cuerpo.compare = lista.map(function (v) { return v.type; });
+    (letra ? pedir('POST', ruta('/options/' + encodeURIComponent(letra) + '/activate')) : pedir('POST', ruta('/update'), cuerpo)).then(function (res) {
+      if (!res.ok) {
+        estado = previo.estado;
+        local.vistos = previo.vistos;
+        local.prod = previo.prod;
+        local.viendo = previo.viendo;
+        local.elegido = estado.projectType || null;
+        local.propuesta = estado.activeOption || null;
+        guardar();
+      }
+      aplicar(res, function (d) {
+        poner(d);
+        contarElegido(p);
+        if (letra && lista) avisarVistos();
+      });
+      eligiendo = null;
+      if (turno.luego && turno.luego.type !== estado.projectType) elegirVisto(turno.luego);
+    });
+  }
+
+  /** Sin propuesta aún, el chat dice cómo seguir con el producto que eligió. Uno a la vez: el del anterior se reemplaza. */
+  function contarElegido(p) {
+    // Los botones de respuesta eran sobre el otro producto.
+    local.replies = [];
+    var ms = local.messages;
+    if (ms.length && ms[ms.length - 1].elegido) ms.pop();
+    // Sin mensajes, el saludo ya nombra al que está en pantalla.
+    if (ms.length && config.chat && !activa()) {
+      ms.push({ from: 'bot', elegido: true, text: f(puedeMarcar() && p.image && !estado.photo ? T.cmpNowDraw : T.cmpNow, { p: p.name }) });
+    }
+    guardar();
+  }
+
+  /** Con productos apartados siempre hay uno elegido: al retomar un diseño que no lo tenía (o que venció), el primero. */
+  function retomarElegido() {
+    if (comparando() && estado && !estado.projectType && vistos().length) elegirVisto(vistos()[0], local.vistos);
+  }
+
+  /** La × de una miniatura. Si es el elegido, sigue el primero de los que quedan; si ya tiene propuesta, se confirma: deja de verse. */
   function quitarVisto(p, origen) {
     var resto = (local.vistos || []).filter(function (v) { return v.type !== p.type; });
     if (p.type !== estado.projectType) {
       local.vistos = resto;
-      if (local.viendo === p.type) local.viendo = null;
       guardar();
       pintar();
       avisarVistos();
@@ -1910,24 +2137,25 @@
       return;
     }
     if (ocupado) return;
-    var quitar = function () { soltarElegido(resto, null); };
+    var quitar = function () {
+      if (!resto.length) { soltarElegido(); return; }
+      elegirVisto(resto[0], resto);
+      enfocarComparar('');
+    };
     if (!activa()) { quitar(); return; }
     confirmar(f(T.cmpDropTitle, { p: p.name }), T.cmpDropBody, T.cmpDropYes, quitar, { icono: ICONOS.basura, origen: origen });
   }
 
-  /** Deja de tener producto elegido y se queda con `lista` para comparar. */
-  function soltarElegido(lista, viendo) {
+  /** Quitó el único que quedaba: el diseño se queda sin producto. */
+  function soltarElegido() {
     ocupar(true);
-    pedir('POST', ruta('/update'), { clearProject: true, compare: lista.map(function (v) { return v.type; }) }).then(function (res) {
+    pedir('POST', ruta('/update'), { clearProject: true, compare: [] }).then(function (res) {
       aplicar(res, function (d) {
         estado = d;
-        local.vistos = lista;
+        local.vistos = [];
         local.prod = null;
         // Los botones de respuesta eran sobre ese producto.
         local.replies = [];
-        // Que el cambio de elegido no borre cuál va a mirar ahora.
-        local.elegido = local.propuesta = null;
-        local.viendo = viendo;
         guardar();
       });
       enfocarComparar('');
@@ -1947,21 +2175,21 @@
   function aplicarMarcados() {
     if (!vitrina.marcados.length || ocupado) return;
     var lista = vitrina.marcados.map(resumen);
-    // Empieza viendo el primero que agregó.
+    // Sigue con el primero que agregó; si quitó el que tenía sin agregar otro, con el primero de los que quedan.
     var nuevo = lista.filter(function (v) { return !apartado(v.type); })[0];
-    var viendo = nuevo ? nuevo.type : null;
     var elegido = estado.projectType && apartado(estado.projectType);
-    if (elegido && !lista.some(function (v) { return v.type === elegido.type; })) {
-      var quitar = function () { volverAlDiseno(); soltarElegido(lista, viendo); };
-      if (!activa()) { quitar(); return; }
-      confirmar(f(T.cmpDropTitle, { p: elegido.name }), T.cmpDropBody, T.cmpDropYes, quitar, { icono: ICONOS.basura, origen: ui.vitSig });
+    var fuera = !!elegido && !lista.some(function (v) { return v.type === elegido.type; });
+    var otro = nuevo || (fuera ? lista[0] : null);
+    if (!otro) {
+      local.vistos = lista;
+      guardar();
+      volverAlDiseno();
+      avisarVistos();
       return;
     }
-    local.vistos = lista;
-    if (nuevo || !lista.some(function (v) { return v.type === local.viendo; })) local.viendo = viendo;
-    guardar();
-    volverAlDiseno();
-    avisarVistos();
+    var seguir = function () { volverAlDiseno(); elegirVisto(otro, lista); };
+    if (!fuera || !activa()) { seguir(); return; }
+    confirmar(f(T.cmpDropTitle, { p: elegido.name }), T.cmpDropBody, T.cmpDropYes, seguir, { icono: ICONOS.basura, origen: ui.vitSig });
   }
 
   function activa() {
@@ -1987,6 +2215,7 @@
     pintarPresupuesto();
     pintarTipos();
     pintarPildora();
+    acompanar();
     pintarConversacion();
     pintarMedidas();
     pintarCambios();
@@ -2006,6 +2235,82 @@
     ui.kept.textContent = ui.render && u.max > 0
       ? f(T.renders, { u: u.used || 0, n: u.max }) + ' · ' + guardado.charAt(0).toLowerCase() + guardado.slice(1)
       : guardado;
+  }
+
+  // ── Tino acompaña la espera ─────────────────────────────────────────────
+  /** La nubecita vacía: su cuerpo y dónde va el texto. */
+  function nube() {
+    var caja = el('span', 'nube');
+    for (var k = 0; k < 6; k++) caja.appendChild(el('i'));
+    var texto = el('span', 'nt');
+    caja.appendChild(texto);
+    return { caja: caja, texto: texto };
+  }
+
+  /** Lo que se está esperando: la respuesta de Tino, el render de lo que está en pantalla o nada. */
+  function tipoEspera() {
+    if (escribiendo) return 'mensaje';
+    var o = estado && activa();
+    return pidiendoRender || (o && o.render && o.render.status === 'pending') ? 'render' : null;
+  }
+
+  var espera = { tipo: null, reloj: null, frase: '', cola: [], desde: 0, aviso: false };
+
+  /**
+   * Mientras se espera, Tino va pensando en voz alta: primero dice qué hace y
+   * luego se turnan las frases (las de la empresa o las de siempre), sin repetir
+   * hasta que pasaron todas. Si tarda más de lo normal, lo dice. Se llama al
+   * pintar: si la espera sigue siendo la misma, no se reinicia.
+   */
+  function acompanar() {
+    var tipo = tipoEspera();
+    if (tipo !== espera.tipo) {
+      clearTimeout(espera.reloj);
+      espera.tipo = tipo;
+      if (tipo) {
+        espera.cola = [];
+        espera.desde = Date.now();
+        espera.aviso = false;
+        espera.frase = tipo === 'render' ? T.renderWait : T.thinkFirst;
+        if (ui.pensando) ui.pensando.textContent = espera.frase;
+        espera.reloj = setTimeout(otroPensamiento, PENSAR_MS);
+      }
+    }
+    if (ui.espera) ui.espera.className = 'espera' + (tipo ? ' on en-' + tipo : '');
+  }
+
+  function otroPensamiento() {
+    if (!espera.tipo) return;
+    if (!espera.aviso && Date.now() - espera.desde > TARDA_MS[espera.tipo]) {
+      espera.aviso = true;
+      espera.frase = T.waitLong;
+    } else {
+      if (!espera.cola.length) {
+        var suyas = espera.tipo === 'render' ? config.renderPhrases : config.thinkPhrases;
+        var frases = suyas && suyas.length ? suyas : espera.tipo === 'render' ? T.renderPhrases : T.thinkPhrases;
+        espera.cola = revolver(frases);
+        // Que al dar la vuelta no salga dos veces seguidas la misma.
+        if (espera.cola.length > 1 && espera.cola[0] === espera.frase) espera.cola.push(espera.cola.shift());
+      }
+      espera.frase = espera.cola.shift();
+    }
+    [ui.pensando, ui.pensandoChat].forEach(function (n) {
+      if (!n || !n.isConnected) return;
+      n.classList.add('cambia');
+      setTimeout(function () { n.textContent = espera.frase; n.classList.remove('cambia'); }, 200);
+    });
+    espera.reloj = setTimeout(otroPensamiento, PENSAR_MS);
+  }
+
+  /** Una copia en otro orden (al azar). */
+  function revolver(lista) {
+    var a = lista.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), x = a[i];
+      a[i] = a[j];
+      a[j] = x;
+    }
+    return a;
   }
 
   function url(ruta) { return BASE + ruta; }
@@ -2070,7 +2375,24 @@
     ui.photo.appendChild(caja);
   }
 
-  /** El render de la opción activa: listo, en camino, fallido o el lugar donde va a aparecer. */
+  /**
+   * La imagen del escenario mientras la propuesta no tiene su render: la última
+   * que vio (la de antes de pedir otra o la de la propuesta de la que salió), la
+   * foto de su espacio o la del catálogo. Es la que edita el siguiente render:
+   * en cualquiera se puede marcar con el lápiz lo que cambiaría. La excepción es
+   * tocar una miniatura con la foto de su espacio ya subida: se ve el producto,
+   * pero el render sale en su espacio (`sinLapiz`).
+   */
+  function imagenDePartida(o) {
+    if (o && o.previous) return { ruta: o.previous.url, tag: T.lastImage, alt: T.renderAlt, nombre: T.optionLabel + ' · ' + o.title };
+    var p = productoElegido();
+    if (p && p.image && (!estado.photo || local.viendo === p.type)) {
+      return { ruta: rutaCompleta(p), tag: T.reference, alt: p.name, nombre: p.name, sinLapiz: !!estado.photo };
+    }
+    return estado.photo ? { ruta: estado.photo.url, tag: T.photo, alt: T.photo, nombre: T.photo } : null;
+  }
+
+  /** El render de la opción activa: listo, en camino, fallido o la imagen de la que va a salir. */
   function pintarRender() {
     if (!ui.render) return;
     var o = activa();
@@ -2087,25 +2409,6 @@
       if (ver) ui.rver.appendChild(ver);
       ver = null;
     }
-    // Está mirando otro de los que compara: su foto, no la propuesta del elegido.
-    var v = mirando();
-    if (v) {
-      ui.render.className = 'render' + (v.image ? '' : ' empty');
-      if (!v.image) {
-        var sinFoto = el('div', 'vacio');
-        sinFoto.appendChild(el('b', null, v.name));
-        sinFoto.appendChild(el('span', null, T.cmpNoPhoto));
-        ui.render.appendChild(sinFoto);
-        return;
-      }
-      var suFoto = el('img');
-      suFoto.src = fotoCompleta(v);
-      suFoto.alt = v.name;
-      ui.render.appendChild(suFoto);
-      ui.render.appendChild(el('span', 'tag arriba', T.reference));
-      ampliable(suFoto, v.name);
-      return;
-    }
     if (r && r.status === 'ready' && r.url) {
       var img = el('img');
       img.src = url(r.url);
@@ -2117,41 +2420,34 @@
       if (ver) { var acc1 = el('div', 'ract otra'); acc1.appendChild(ver); ui.render.appendChild(acc1); }
       return;
     }
-    // La foto de su espacio (la subió o la arrastró aquí): se ve en el escenario hasta que haya render.
-    if (estado.photo) {
-      ui.render.className = 'render';
-      var suya = el('img');
-      suya.src = url(estado.photo.url);
-      suya.alt = T.photo;
-      ui.render.appendChild(suya);
-      ui.render.appendChild(el('span', 'tag arriba', T.photo));
-      ampliable(suya, T.photo);
-      marcable(suya, estado.photo.url);
-      if (r && (r.status === 'pending' || r.status === 'failed')) {
+    var de = imagenDePartida(o);
+    if (de) {
+      var enCamino = !!r && r.status === 'pending';
+      ui.render.classList.remove('empty');
+      var base = el('img');
+      base.src = url(de.ruta);
+      base.alt = de.alt;
+      ui.render.appendChild(base);
+      ui.render.appendChild(el('span', 'tag arriba', de.tag));
+      ampliable(base, de.nombre);
+      if (!de.sinLapiz) marcable(base, de.ruta, enCamino);
+      if (enCamino && ui.espera) {
+        // Tino lo cuenta flotando sobre la imagen; esto es para los lectores de pantalla.
+        ui.render.appendChild(el('span', 'sr', T.renderWait));
+      } else if (r && r.status !== 'ready') {
         var aviso2 = el('div', 'rwait');
-        if (r.status === 'pending') aviso2.appendChild(el('div', 'spin'));
-        aviso2.appendChild(el('b', null, r.status === 'pending' ? T.renderWait : T.renderFail));
-        if (r.status === 'pending') aviso2.appendChild(el('span', null, T.renderWaitHint));
+        if (enCamino) aviso2.appendChild(el('div', 'spin'));
+        aviso2.appendChild(el('b', null, enCamino ? T.renderWait : T.renderFail));
+        if (enCamino) aviso2.appendChild(el('span', null, T.renderWaitHint));
         ui.render.appendChild(aviso2);
       }
-      if (ver) { var acc0 = el('div', 'ract'); acc0.appendChild(ver); ui.render.appendChild(acc0); }
-      return;
-    }
-    var p = productoElegido();
-    if (!r && p && p.image) {
-      ui.render.className = 'render';
-      var ref = el('img');
-      // La miniatura de la lista sirve de respaldo mientras llega la completa.
-      ref.src = fotoCompleta(p);
-      ref.alt = p.name;
-      ui.render.appendChild(ref);
-      ui.render.appendChild(el('span', 'tag arriba', T.reference));
-      ampliable(ref, p.name);
       if (ver) { var acc = el('div', 'ract'); acc.appendChild(ver); ui.render.appendChild(acc); }
       return;
     }
     var caja = el('div', 'vacio');
-    if (r && r.status === 'pending') {
+    if (r && r.status === 'pending' && ui.espera) {
+      caja = el('span', 'sr', T.renderWait);
+    } else if (r && r.status === 'pending') {
       caja.appendChild(el('div', 'spin'));
       caja.appendChild(el('b', null, T.renderWait));
       caja.appendChild(el('span', null, T.renderWaitHint));
@@ -2201,9 +2497,7 @@
   function pintarPildora() {
     var o = activa();
     var partes = [], estadoClase = '', titulo = '';
-    // El precio del que está mirando va en su ficha; el de la propuesta es de otro producto.
-    if (mirando()) o = null;
-    else if (o) {
+    if (o) {
       // Un cambio fuera de la plantilla no está en el total: que no parezca que «sobra».
       var pedido = (o.details || []).some(function (d) { return d.kind === 'request'; });
       partes.push(o.total != null ? dinero(o.total) + (pedido ? ' ' + T.pillRequest : '') : T.priceTbd);
@@ -2505,7 +2799,7 @@
   var SVGNS = 'http://www.w3.org/2000/svg';
   // El mismo rojo con que el servidor las dibuja para el render.
   var ROJO_MARCA = '#FF2D55';
-  var MAX_MARCAS = 8, MAX_PUNTOS = 400, LARGO_MARCA = 200;
+  var MAX_MARCAS = 8, MAX_TRAZOS = 8, MAX_PUNTOS = 400, LARGO_MARCA = 200;
 
   function svgEl(tag, attrs) {
     var n = document.createElementNS(SVGNS, tag);
@@ -2513,17 +2807,23 @@
     return n;
   }
 
+  function trazosDe(m) { return [m.points || []].concat(m.more || []); }
+
   /**
    * Dibuja las marcas en un SVG cuyo viewBox es la imagen (nw × nh). `k` son
    * los px de pantalla por unidad: trazos y números miden lo mismo en pantalla
    * sea cual sea el tamaño de la imagen. En el editor, `resaltada` engrosa la
    * marca que se mira o edita y `pendiente` deja en blanco el número de la que
-   * aún no dice qué cambiar.
+   * aún no dice qué cambiar. Una marca puede tener varios trazos (`more`): el
+   * mismo cambio en varios lugares, todos con su número.
    */
   function trazarMarcas(svg, items, nw, nh, k) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    var u = 1 / (k || 1);
-    items.forEach(function (m) {
+    var u = 1 / (k || 1), trazos = [];
+    items.forEach(function (m, i) {
+      trazosDe(m).forEach(function (pts) { trazos.push({ n: m.n || i + 1, points: pts, resaltada: m.resaltada, pendiente: m.pendiente }); });
+    });
+    trazos.forEach(function (m) {
       var pts = m.points || [], g = m.resaltada ? 1.45 : 1;
       if (!pts.length) return;
       if (pts.length === 1) {
@@ -2536,7 +2836,7 @@
       svg.appendChild(svgEl('path', Object.assign({ stroke: ROJO_MARCA, 'stroke-width': 3.5 * u * g }, base)));
     });
     // Los números encima de todos los trazos, al inicio de cada uno.
-    items.forEach(function (m, i) {
+    trazos.forEach(function (m) {
       var p = (m.points || [])[0];
       if (!p) return;
       var r = (m.resaltada ? 13 : 11) * u;
@@ -2545,7 +2845,7 @@
         stroke: m.pendiente ? ROJO_MARCA : '#fff', 'stroke-width': 2 * u }));
       var t = svgEl('text', { x: cx, y: cy, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: m.pendiente ? ROJO_MARCA : '#fff',
         'font-size': 12 * u, 'font-weight': 700, 'font-family': 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif' });
-      t.textContent = String(m.n || i + 1);
+      t.textContent = String(m.n);
       svg.appendChild(t);
     });
   }
@@ -2568,16 +2868,20 @@
     return svg;
   }
 
+  /** ¿Hay lápiz? Solo si el planificador hace renders: las marcas son para el siguiente. */
+  function puedeMarcar() { return ((estado.renders || {}).max || 0) > 0 && !!local.session; }
+
   /**
-   * El lápiz sobre el render o la foto del escenario (solo si el planificador
-   * hace renders: las marcas son para el siguiente). Si ya marcó esa imagen,
-   * se ven sus marcas, que se pueden ocultar.
+   * El lápiz sobre la imagen del escenario: su render, la foto de su espacio o
+   * la del catálogo. Si ya marcó esa imagen, se ven sus marcas, que se pueden
+   * ocultar. Con `soloVer` (va un render en camino) se ven, pero ya no se
+   * tocan: son las que ese render está aplicando.
    */
-  function marcable(img, rutaImg) {
-    var u = estado.renders || {};
-    if (!((u.max || 0) > 0) || !local.session) return;
+  function marcable(img, rutaImg, soloVer) {
+    if (!puedeMarcar()) return;
     var m = estado.marks && estado.marks.image === rutaImg ? estado.marks : null;
     if (m && !marcasOcultas) ui.render.appendChild(capaMarcas(img, m.items));
+    if (soloVer) return;
     var b = boton('lapiz', null, function () { abrirMarcas(img.src, rutaImg, m ? m.items : [], b); });
     b.innerHTML = ICONOS.lapiz;
     b.title = T.markDraw;
@@ -2594,13 +2898,14 @@
     ui.render.classList.add('con-ojo');
   }
 
-  /** «Marqué 2 cosas en la imagen: 1) …; 2) …», dentro del largo de un mensaje (Tino tiene el texto completo). */
-  function textoMarcas(items) {
-    var plantilla = items.length === 1 ? T.markMsg1 : T.markMsgN;
-    var espacio = Math.max(40, Math.floor((560 - f(plantilla, { n: items.length, l: '' }).length) / items.length) - 5);
-    return f(plantilla, { n: items.length, l: items.map(function (m, i) {
+  /** «Marqué 2 cosas en la imagen de Cocina Bambú: 1) … (en 2 lugares); 2) …», dentro del largo de un mensaje (Tino tiene el texto completo). */
+  function textoMarcas(items, producto) {
+    var plantilla = items.length === 1 ? T.markMsg1 : T.markMsgN, de = producto ? f(T.markOf, { p: producto.name }) : '';
+    var espacio = Math.max(40, Math.floor((560 - f(plantilla, { n: items.length, p: de, l: '' }).length) / items.length) - 5 - 18);
+    return f(plantilla, { n: items.length, p: de, l: items.map(function (m, i) {
       var c = m.comment.length > espacio ? m.comment.slice(0, espacio - 1).trim() + '…' : m.comment;
-      return (i + 1) + ') ' + c;
+      var lugares = trazosDe(m).length;
+      return (i + 1) + ') ' + c + (lugares > 1 ? ' ' + f(T.markPlaces, { n: lugares }) : '');
     }).join('; ') });
   }
 
@@ -2636,26 +2941,23 @@
     '.cab .n{width:22px;height:22px;flex:none;border-radius:50%;background:' + ROJO_MARCA + ';color:#fff;font-size:12px;display:grid;place-items:center}',
     '.burbuja textarea{position:relative;display:block;width:100%;resize:none;border:1.5px solid #e3dcd3;border-radius:10px;padding:8px 10px;',
     'font:inherit;font-size:14px;color:inherit;background:#fff;line-height:1.4}',
-    '.burbuja textarea:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}.burbuja textarea.mal{border-color:#c62828}',
-    '.burbuja .err{position:relative;margin:6px 0 0;color:#c62828;font-size:13px}.burbuja .err:empty{display:none}',
+    '.burbuja textarea:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-soft)}',
+    '.burbuja .nota{position:relative;margin:6px 0 0;color:#6f665d;font-size:12.5px;line-height:1.4}',
     '.acc{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}',
-    '.quitar{border:0;background:none;color:#8a8077;font:inherit;font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer;padding:6px 2px}',
-    '.quitar svg{width:16px;height:16px}.quitar:hover{color:#c62828}',
+    '.quitar{border:0;background:none;color:#8a8077;font:inherit;font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer;padding:6px 2px;white-space:nowrap}',
+    '.quitar svg{width:16px;height:16px}.quitar:hover{color:#c62828}.quitar.mas{margin-right:auto}.quitar.mas:hover{color:var(--c)}',
     '.listo{border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:13px;padding:8px 18px;cursor:pointer}',
     '.quitar:focus-visible,.listo:focus-visible{outline:2px solid var(--c);outline-offset:2px;border-radius:999px}',
     '.pie{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 16px 16px}',
     '.pie .err{margin:0;background:#fce4e2;color:#b3261e;border-radius:999px;padding:6px 14px;font-size:13px}.pie .err:empty{display:none}',
     '.barra{display:flex;align-items:center;gap:14px;max-width:100%;min-height:52px;background:rgba(255,255,255,.1);',
-    'border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 6px 6px 18px}.barra.solo{padding-right:18px}',
+    'border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 18px}',
     '.barra .txt{font-size:14px;color:rgba(255,255,255,.85);line-height:1.35}',
     '.barra .ghost{border:0;background:none;color:rgba(255,255,255,.75);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;',
     'padding:6px 2px;white-space:nowrap}',
-    '.barra .primary{border:0;border-radius:999px;background:var(--c);color:var(--on);font:inherit;font-weight:700;font-size:14px;',
-    'padding:11px 20px;cursor:pointer;white-space:nowrap}',
-    '.barra .primary:disabled{opacity:.5;cursor:default}',
     '.barra button:focus-visible{outline:2px solid #fff;outline-offset:2px}',
     '@media (max-width:700px){.bar{padding:10px}.tools .lbl{display:none}.lienzo{padding:0 10px}.pie{padding:10px}',
-    '.barra{width:100%;border-radius:18px;padding:8px 8px 8px 14px;gap:10px}.barra.solo{padding-right:14px}.barra .txt{flex:1;font-size:13px}',
+    '.barra{width:100%;border-radius:18px;padding:8px 14px;gap:10px}.barra .txt{flex:1;font-size:13px}',
     // 16px: el teléfono no acerca la página al escribir.
     '.burbuja textarea{font-size:16px}}',
   ].join('');
@@ -2663,10 +2965,17 @@
   /**
    * El editor de marcas, sobre toda la página (como el visor): la imagen
    * entera, sin recortes, para dibujar encima con el dedo o el mouse. Cada
-   * trazo abre su burbuja junto al número para escribir qué cambiaría; con el
+   * trazo abre una burbuja junto al número para escribir qué cambiaría; con el
    * mouse encima de un trazo aparece el ícono que la vuelve a abrir, y en el
-   * teléfono basta tocarlo. Al enviar, se guardan y, con chat, se le cuentan a
-   * Tino.
+   * teléfono basta tocarlo.
+   *
+   * Mientras no haya escrito, los trazos que siguen son de la misma marca (dos
+   * lámparas: dos líneas, un comentario); con el comentario escrito, el
+   * siguiente es otra, o se suma con «Agregar línea».
+   *
+   * No hay nada que enviar: al terminar cada comentario se guarda, y Tino ya lo
+   * tiene en su contexto. Al cerrar, con chat, se le cuenta todo junto: arma la
+   * propuesta y responde una sola vez.
    */
   function abrirMarcas(src, rutaImg, previas, origen) {
     var cap = document.createElement('div');
@@ -2698,7 +3007,7 @@
     bar.appendChild(el('span', null, T.markTitle));
     var tools = el('div', 'tools');
     var deshacer = herramienta(ICONOS.deshacer, T.markUndo, quitarUltima);
-    var cerrarBtn = herramienta('✕', T.close, cerrar);
+    var cerrarBtn = herramienta('✕', T.close, terminar);
     tools.appendChild(deshacer);
     tools.appendChild(cerrarBtn);
     bar.appendChild(tools);
@@ -2721,13 +3030,9 @@
     resumen.setAttribute('aria-live', 'polite');
     var borrar = el('button', 'ghost', T.markClear);
     borrar.type = 'button';
-    borrar.addEventListener('click', function () { cerrarBurbuja(false); marcas = []; encima = -1; error.textContent = ''; refrescar(); });
-    var enviarBtn = el('button', 'primary');
-    enviarBtn.type = 'button';
-    enviarBtn.addEventListener('click', guardarTodo);
+    borrar.addEventListener('click', function () { cerrarBurbuja(false); marcas = []; encima = sumarA = -1; error.textContent = ''; refrescar(); autoguardar(); });
     barra.appendChild(resumen);
     barra.appendChild(borrar);
-    barra.appendChild(enviarBtn);
     pie.appendChild(error);
     pie.appendChild(barra);
     v.appendChild(bar);
@@ -2737,13 +3042,38 @@
     var overflowPrevio = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
 
-    var marcas = (previas || []).map(function (m) { return { points: m.points.slice(), comment: m.comment || '' }; });
-    var habia = marcas.length > 0;
+    var marcas = (previas || []).map(function (m) { return { trazos: trazosDe(m), comment: m.comment || '' }; });
+    // El orden en que se dibujó cada trazo (su marca), para deshacer el último.
+    var historial = [];
+    marcas.forEach(function (m) { m.trazos.forEach(function () { historial.push(m); }); });
     // actual: el trazo en curso; toque: el dedo o el clic que lo empezó.
     var actual = null, toque = null, nw = 0, nh = 0, k = 1;
-    // abierta: la marca cuya burbuja está abierta; encima: la que tiene el mouse encima.
-    var abierta = -1, burbuja = null, encima = -1, chips = [], ocultarChip = 0;
+    // abierta: la marca cuya burbuja está abierta (y el trazo donde se abrió); encima: el trazo (de planos()) con el mouse encima.
+    var abierta = -1, ancla = 0, burbuja = null, encima = -1, chips = [], ocultarChip = 0;
+    // sumarA: la marca a la que va el siguiente trazo («Agregar línea»).
+    var sumarA = -1;
+    // guardadas: lo que ya tiene el servidor; sabidas: lo que Tino ya sabía al abrir.
+    var guardadas = JSON.stringify(conTexto()), sabidas = conTexto().map(function (m) { return JSON.stringify(m); });
+    var guardando = null, porGuardar = 0, fallo = '', huboCambios = false, cerrando = false, salirIgual = false;
     var R = 11;
+
+    /** Todos los trazos, uno por uno: {i: su marca, j: cuál de la marca, points}. */
+    function planos() {
+      var l = [];
+      marcas.forEach(function (m, i) { m.trazos.forEach(function (p, j) { l.push({ i: i, j: j, points: p }); }); });
+      return l;
+    }
+    /** La marca que aún no dice qué cambiar (la última; -1 si todas dicen): a ella se suman los trazos que siguen. */
+    function sinTexto() {
+      for (var i = marcas.length - 1; i >= 0; i--) if (!marcas[i].comment.trim()) return i;
+      return -1;
+    }
+    /** Las que ya dicen qué cambiar, como las recibe el servidor. */
+    function conTexto() {
+      return marcas.filter(function (m) { return m.comment.trim(); }).map(function (m) {
+        return { points: m.trazos[0], more: m.trazos.slice(1), comment: m.comment.replace(/\s+/g, ' ').trim() };
+      });
+    }
 
     /** La imagen entera dentro del espacio libre; el SVG la cubre exacta. */
     function medir() {
@@ -2760,10 +3090,11 @@
     }
     function pintarTrazos() {
       if (!nw) return;
+      var bajo = encima >= 0 ? (planos()[encima] || {}).i : -1;
       var todas = marcas.map(function (m, i) {
-        return { n: i + 1, points: m.points, resaltada: i === abierta || i === encima, pendiente: i !== abierta && !m.comment.trim() };
+        return { n: i + 1, points: m.trazos[0], more: m.trazos.slice(1), resaltada: i === abierta || i === bajo || i === sumarA, pendiente: i !== abierta && !m.comment.trim() };
       });
-      if (actual && toque && toque.movido) todas.push({ n: marcas.length + 1, points: actual.points, resaltada: true });
+      if (actual && toque && toque.movido) todas.push({ n: (toque.marca >= 0 ? toque.marca : marcas.length) + 1, points: actual, resaltada: true });
       trazarMarcas(svg, todas, nw, nh, k);
     }
     function refrescar() {
@@ -2772,33 +3103,39 @@
       pintarPie();
       ubicar();
     }
+    /** Abajo: qué sigue (dibujar, escribir lo que falta) o que Tino ya lo tiene. */
     function pintarPie() {
-      var n = marcas.length;
-      resumen.textContent = n ? f(n === 1 ? T.markCount1 : T.markCountN, { n: n }) : T.markHint;
+      var n = marcas.length, falta = sinTexto(), texto;
+      if (sumarA >= 0) texto = f(T.markAddHint, { n: sumarA + 1 });
+      else if (!n) texto = T.markHint;
+      else if (falta >= 0 && falta !== abierta) texto = f(T.markMissing, { n: falta + 1 });
+      else {
+        texto = f(n === 1 ? T.markCount1 : T.markCountN, { n: n });
+        if (guardando) texto += ' · ' + T.markSaving;
+        else if (conTexto().length && JSON.stringify(conTexto()) === guardadas) texto += ' · ' + (config.chat ? f(T.markKnown, { t: T.tinoName }) : T.markSaved);
+      }
+      if (resumen.textContent !== texto) resumen.textContent = texto;
       borrar.hidden = !n;
-      enviarBtn.hidden = !n && !habia;
-      enviarBtn.textContent = !n && habia ? T.markDrop : config.chat ? f(T.markSend, { n: T.tinoName }) : T.markSave;
-      barra.classList.toggle('solo', enviarBtn.hidden);
       deshacer.disabled = !n;
     }
 
-    /** El centro del número de la marca i, en px de la pantalla. */
-    function numeroEn(i) {
-      var r = marco.getBoundingClientRect(), p = marcas[i].points[0];
+    /** El centro del número de un trazo, en px de la pantalla. */
+    function numeroEn(pts) {
+      var r = marco.getBoundingClientRect(), p = pts[0];
       return {
         x: r.left + Math.min(Math.max(p[0] * r.width, R + 1), r.width - R - 1),
         y: r.top + Math.min(Math.max(p[1] * r.height, R + 1), r.height - R - 1),
       };
     }
-    /** La marca bajo el punto (de 0 a 1), por su trazo o su número; -1 si no hay ninguna cerca. */
-    function marcaEn(p) {
+    /** El trazo (de planos()) bajo el punto (de 0 a 1), por la línea o su número; -1 si no hay ninguno cerca. */
+    function trazoEn(p) {
       var W = nw * k, H = nh * k, x = p[0] * W, y = p[1] * H, mejor = -1, min = 12;
       function aSegmento(a, b) {
         var ax = a[0] * W, ay = a[1] * H, dx = b[0] * W - ax, dy = b[1] * H - ay, l = dx * dx + dy * dy;
         var t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
         return Math.sqrt(Math.pow(x - ax - t * dx, 2) + Math.pow(y - ay - t * dy, 2));
       }
-      marcas.forEach(function (m, i) {
+      planos().forEach(function (m, i) {
         var pts = m.points, d = Infinity;
         var cx = Math.min(Math.max(pts[0][0] * W, R + 1), W - R - 1), cy = Math.min(Math.max(pts[0][1] * H, R + 1), H - R - 1);
         d = Math.max(0, Math.sqrt(Math.pow(x - cx, 2) + Math.pow(y - cy, 2)) - R);
@@ -2810,13 +3147,13 @@
 
     function pintarChips() {
       chips.forEach(function (c) { c.remove(); });
-      chips = marcas.map(function (m, i) {
+      chips = planos().map(function (m) {
         var c = el('button', 'chip');
         c.type = 'button';
         c.innerHTML = ICONOS.chat;
-        c.title = f(T.markOpen, { n: i + 1 });
+        c.title = f(T.markOpen, { n: m.i + 1 });
         c.setAttribute('aria-label', c.title);
-        c.addEventListener('click', function () { abrirBurbuja(i, true); });
+        c.addEventListener('click', function () { abrirBurbuja(m.i, true, m.j); });
         c.addEventListener('pointerenter', function () { clearTimeout(ocultarChip); });
         c.addEventListener('pointerleave', programarOcultar);
         v.insertBefore(c, burbuja ? burbuja.el : null);
@@ -2824,7 +3161,8 @@
       });
     }
     function mostrarChip(i) {
-      chips.forEach(function (c, j) { c.classList.toggle('ver', j === i && j !== abierta); });
+      var de = i >= 0 ? planos()[i] : null;
+      chips.forEach(function (c, j) { c.classList.toggle('ver', j === i && !!de && de.i !== abierta); });
     }
     /** Con el mouse encima de un trazo: se resalta y aparece su ícono. */
     function sobrevolar(i) {
@@ -2850,10 +3188,11 @@
     function ubicar() {
       if (!nw) return;
       var VW = v.clientWidth;
-      var r = marco.getBoundingClientRect();
+      var r = marco.getBoundingClientRect(), todos = planos();
       chips.forEach(function (c, i) {
+        if (!todos[i]) return;
         // Del lado contrario a donde va el trazo, para no taparlo.
-        var p = numeroEn(i), pts = marcas[i].points, medio = 0;
+        var pts = todos[i].points, p = numeroEn(pts), medio = 0;
         pts.forEach(function (q) { medio += q[0]; });
         medio = r.left + medio / pts.length * r.width;
         var der = p.x + R + 6, izq = p.x - R - 6 - 30;
@@ -2870,19 +3209,24 @@
      */
     function ubicarBurbuja() {
       if (!burbuja) return;
-      var b = burbuja.el, c = numeroEn(abierta), VW = v.clientWidth, vv = window.visualViewport;
+      var suyos = marcas[abierta].trazos, b = burbuja.el, c = numeroEn(suyos[ancla] || suyos[0]), VW = v.clientWidth, vv = window.visualViewport;
       var arriba = bar.getBoundingClientRect().bottom + 6;
       var abajo = pie.getBoundingClientRect().top - 6;
       if (vv) abajo = Math.min(abajo, vv.offsetTop + vv.height - 8);
-      var angosto = VW <= 600, w = angosto ? VW - 20 : Math.min(290, VW - 20), sep = R + 12;
+      var angosto = VW <= 600, w = angosto ? VW - 20 : Math.min(330, VW - 20), sep = R + 12;
       b.style.width = w + 'px';
       var h = b.offsetHeight;
-      // Lo que ocupa el trazo en pantalla.
-      var r = marco.getBoundingClientRect(), tz = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
-      marcas[abierta].points.forEach(function (p) {
-        var x = r.left + p[0] * r.width, y = r.top + p[1] * r.height;
-        tz.l = Math.min(tz.l, x); tz.r = Math.max(tz.r, x); tz.t = Math.min(tz.t, y); tz.b = Math.max(tz.b, y);
+      // Lo que ocupa en pantalla cada trazo de la marca; tz, el de la burbuja.
+      var r = marco.getBoundingClientRect();
+      var cajas = suyos.map(function (pts) {
+        var o = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+        pts.forEach(function (p) {
+          var x = r.left + p[0] * r.width, y = r.top + p[1] * r.height;
+          o.l = Math.min(o.l, x); o.r = Math.max(o.r, x); o.t = Math.min(o.t, y); o.b = Math.max(o.b, y);
+        });
+        return o;
       });
+      var tz = cajas[ancla] || cajas[0];
       function caja(lado) {
         var x, y;
         if (lado === 'der' || lado === 'izq') {
@@ -2895,7 +3239,10 @@
         return {
           x: x, y: y,
           cabe: x >= 10 && x + w <= VW - 10 && y >= arriba && y + h <= abajo,
-          tapa: Math.max(0, Math.min(x + w, tz.r) - Math.max(x, tz.l)) * Math.max(0, Math.min(y + h, tz.b) - Math.max(y, tz.t)),
+          // Una línea recta no tiene área: se le da el grosor con que se ve.
+          tapa: cajas.reduce(function (s, z) {
+            return s + Math.max(0, Math.min(x + w, z.r + 4) - Math.max(x, z.l - 4)) * Math.max(0, Math.min(y + h, z.b + 4) - Math.max(y, z.t - 4));
+          }, 0),
         };
       }
       // Primero el lado contrario a donde va el trazo; a igual tapado, gana el primero.
@@ -2924,32 +3271,36 @@
       } else cs.display = 'none';
     }
 
-    function abrirBurbuja(i, enfocar) {
+    /** La burbuja de la marca i, junto a su trazo j (sin j, el último que dibujó). */
+    function abrirBurbuja(i, enfocar, j) {
       cerrarBurbuja(false);
       abierta = i;
-      var m = marcas[i];
+      sumarA = -1;
+      var m = marcas[i], varios = m.trazos.length > 1, pregunta = varios ? f(T.markLines, { n: m.trazos.length }) : T.markPlaceholder;
+      ancla = j != null ? j : m.trazos.length - 1;
       var b = el('div', 'burbuja');
       b.setAttribute('role', 'group');
-      b.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
+      b.setAttribute('aria-label', pregunta + ' (' + (i + 1) + ')');
       var cola = el('span', 'cola');
       b.appendChild(cola);
       var cab = el('div', 'cab');
       cab.appendChild(el('span', 'n', String(i + 1)));
-      cab.appendChild(el('span', null, T.markPlaceholder));
+      cab.appendChild(el('span', null, pregunta));
       b.appendChild(cab);
       var t = el('textarea');
       t.rows = 2;
       t.maxLength = LARGO_MARCA;
       t.placeholder = T.markWrite;
       t.value = m.comment;
-      t.setAttribute('aria-label', T.markPlaceholder + ' (' + (i + 1) + ')');
-      var err = el('p', 'err');
-      err.setAttribute('role', 'alert');
-      t.addEventListener('input', function () { m.comment = t.value; err.textContent = ''; t.classList.remove('mal'); ubicarBurbuja(); });
-      // Enter cierra la burbuja (Mayús+Enter, salto de línea).
+      t.setAttribute('aria-label', pregunta + ' (' + (i + 1) + ')');
+      // Antes de escribir, los trazos que siguen se suman a esta marca.
+      var nota = el('p', 'nota', T.markGroup);
+      nota.hidden = !!m.comment.trim();
+      t.addEventListener('input', function () { m.comment = t.value; nota.hidden = !!t.value.trim(); ubicarBurbuja(); });
+      // Enter cierra la burbuja y guarda (Mayús+Enter, salto de línea).
       t.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); cerrarBurbuja(true); } });
       b.appendChild(t);
-      b.appendChild(err);
+      b.appendChild(nota);
       var acc = el('div', 'acc');
       var quitar = el('button', 'quitar');
       quitar.type = 'button';
@@ -2961,11 +3312,20 @@
       listo.type = 'button';
       listo.addEventListener('click', function () { cerrarBurbuja(true); });
       acc.appendChild(quitar);
+      if (m.comment.trim() && m.trazos.length < MAX_TRAZOS) {
+        var otra = el('button', 'quitar mas');
+        otra.type = 'button';
+        otra.innerHTML = ICONOS.lapiz;
+        otra.appendChild(el('span', null, T.markAddLine));
+        otra.addEventListener('click', function () { cerrarBurbuja(true); sumarA = i; refrescar(); });
+        acc.appendChild(otra);
+      }
       acc.appendChild(listo);
       b.appendChild(acc);
       v.appendChild(b);
-      burbuja = { el: b, cola: cola, t: t, err: err };
+      burbuja = { el: b, cola: cola, t: t };
       pintarTrazos();
+      pintarPie();
       mostrarChip(-1);
       ubicarBurbuja();
       if (enfocar) {
@@ -2973,32 +3333,52 @@
         try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); }
         setTimeout(function () { if (burbuja && burbuja.t === t && sr.activeElement !== t) try { t.focus({ preventScroll: true }); } catch (e) { /* nada */ } }, 0);
       }
-      return burbuja;
     }
+    /** Cierra la burbuja; lo que escribió queda guardado. */
     function cerrarBurbuja(devolverFoco) {
       if (!burbuja) return;
       burbuja.el.remove();
       burbuja = null;
       abierta = -1;
       pintarTrazos();
+      pintarPie();
+      autoguardar();
       if (devolverFoco) try { v.focus({ preventScroll: true }); } catch (e) { /* nada */ }
     }
     function quitarMarca(i) {
       cerrarBurbuja(false);
       marcas.splice(i, 1);
-      encima = -1;
+      encima = sumarA = -1;
       error.textContent = '';
       refrescar();
+      autoguardar();
       try { v.focus({ preventScroll: true }); } catch (e) { /* nada */ }
     }
+    /** Deshacer: el último trazo que dibujó; si era el único de su marca, la marca. */
     function quitarUltima() {
-      if (marcas.length) quitarMarca(marcas.length - 1);
+      while (historial.length) {
+        var m = historial.pop(), i = marcas.indexOf(m);
+        if (i < 0) continue;
+        if (m.trazos.length === 1) { quitarMarca(i); return; }
+        cerrarBurbuja(false);
+        m.trazos.pop();
+        encima = sumarA = -1;
+        error.textContent = '';
+        refrescar();
+        autoguardar();
+        if (!m.comment.trim()) abrirBurbuja(i, true);
+        return;
+      }
     }
-    function nuevaMarca(m) {
-      marcas.push(m);
-      encima = -1;
+    /** Un trazo terminado: de la marca i o, con -1, de una nueva. */
+    function agregarTrazo(pts, i) {
+      if (i < 0) i = marcas.push({ trazos: [], comment: '' }) - 1;
+      marcas[i].trazos.push(pts);
+      historial.push(marcas[i]);
+      encima = sumarA = -1;
       refrescar();
-      abrirBurbuja(marcas.length - 1, true);
+      // Ya dice qué cambiar: no hay nada más que escribir.
+      if (marcas[i].comment.trim()) autoguardar(); else abrirBurbuja(i, true);
     }
 
     /** El punto bajo el dedo, de 0 a 1 sobre la imagen. */
@@ -3007,81 +3387,117 @@
       var x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
       return [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000];
     }
-    // Arrastrar dibuja una marca nueva; un toque sobre una marca abre su
-    // burbuja, con una burbuja abierta la cierra y en un lugar libre deja una
-    // marca de un punto.
+    // Arrastrar dibuja un trazo (de una marca nueva o de la que aún no tiene
+    // comentario); un toque sobre una marca abre su burbuja, con una burbuja
+    // abierta la cierra y en un lugar libre deja un trazo de un punto.
     svg.addEventListener('pointerdown', function (e) {
       if (e.button > 0 || toque) return;
       e.preventDefault();
       var p = punto(e);
-      toque = { x: e.clientX, y: e.clientY, sobre: marcaEn(p), cerro: !!burbuja, movido: false };
+      var bajo = trazoEn(p), va = sumarA >= 0 ? sumarA : sinTexto();
+      toque = { x: e.clientX, y: e.clientY, sobre: bajo >= 0 ? planos()[bajo] : null, cerro: !!burbuja, movido: false, marca: va };
       cerrarBurbuja(false);
       mostrarChip(-1);
       error.textContent = '';
-      if (marcas.length < MAX_MARCAS) actual = { points: [p], comment: '' };
-      else if (toque.sobre < 0 && !toque.cerro) error.textContent = f(T.markMax, { n: MAX_MARCAS });
+      if (va >= 0 ? marcas[va].trazos.length < MAX_TRAZOS : marcas.length < MAX_MARCAS) actual = [p];
+      else if (!toque.sobre && !toque.cerro) avisarTope(va);
       try { svg.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
     });
     svg.addEventListener('pointermove', function (e) {
-      if (!toque) { if (e.pointerType === 'mouse' && nw) sobrevolar(marcaEn(punto(e))); return; }
-      if (!actual) return;
+      if (!toque) { if (e.pointerType === 'mouse' && nw) sobrevolar(trazoEn(punto(e))); return; }
       if (!toque.movido) {
         if (Math.abs(e.clientX - toque.x) + Math.abs(e.clientY - toque.y) < 6) return;
         toque.movido = true;
         encima = -1;
+        if (!actual) avisarTope(toque.marca);
       }
+      if (!actual) return;
       var eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       (eventos.length ? eventos : [e]).forEach(function (ev) {
-        var p = punto(ev), u = actual.points[actual.points.length - 1];
-        if (actual.points.length < MAX_PUNTOS && Math.abs(p[0] - u[0]) + Math.abs(p[1] - u[1]) > 0.004) actual.points.push(p);
+        var p = punto(ev), u = actual[actual.length - 1];
+        if (actual.length < MAX_PUNTOS && Math.abs(p[0] - u[0]) + Math.abs(p[1] - u[1]) > 0.004) actual.push(p);
       });
       pintarTrazos();
     });
+    /** Ya no caben más: líneas en la marca i (sin escribir) o, con -1, marcas. */
+    function avisarTope(i) {
+      error.textContent = i >= 0 ? f(T.markMaxLines, { n: i + 1 }) : f(T.markMax, { n: MAX_MARCAS });
+    }
     function soltar(e) {
       if (!toque) return;
       var t = toque, trazo = actual;
       toque = null;
       actual = null;
-      if (t.movido && trazo) { nuevaMarca(trazo); return; }
+      if (t.movido && trazo) { agregarTrazo(trazo, t.marca); return; }
       pintarTrazos();
       if (e.type === 'pointercancel') return;
-      if (t.sobre >= 0) abrirBurbuja(t.sobre, true);
-      else if (!t.cerro && trazo) nuevaMarca(trazo);
+      if (t.movido) { if (t.marca >= 0 && !marcas[t.marca].comment.trim()) abrirBurbuja(t.marca, true); return; }
+      if (t.sobre) abrirBurbuja(t.sobre.i, true, t.sobre.j);
+      else if (!t.cerro && trazo) agregarTrazo(trazo, t.marca);
     }
     svg.addEventListener('pointerup', soltar);
     svg.addEventListener('pointercancel', soltar);
     svg.addEventListener('pointerleave', function () { if (!toque && encima >= 0) programarOcultar(); });
 
-    function guardarTodo() {
-      for (var i = 0; i < marcas.length; i++) {
-        if (!marcas[i].comment.trim()) {
-          var b = abrirBurbuja(i, true);
-          b.err.textContent = f(T.markMissing, { n: i + 1 });
-          b.t.classList.add('mal');
-          ubicarBurbuja();
-          return;
+    /** Guarda en cuanto termina lo que está pasando (cerrar una burbuja para abrir otra es un solo cambio). */
+    function autoguardar() {
+      salirIgual = false;
+      clearTimeout(porGuardar);
+      porGuardar = setTimeout(guardarMarcas, 0);
+    }
+    /** Las que ya dicen qué cambiar, al servidor: desde ahí Tino las tiene en su contexto. Una petición a la vez. */
+    function guardarMarcas() {
+      clearTimeout(porGuardar);
+      if (guardando) return guardando.then(guardarMarcas);
+      var items = conTexto(), clave = JSON.stringify(items);
+      if (clave === guardadas) return Promise.resolve({ ok: true });
+      guardando = pedir('POST', ruta('/marks'), { image: rutaImg, marks: items }).then(function (res) {
+        guardando = null;
+        if (res.ok) {
+          guardadas = clave;
+          huboCambios = true;
+          estado = res.data;
+          aviso = null;
+          marcasOcultas = false;
+          guardar();
+          // Solo se quita el aviso de que no se pudo guardar.
+          if (fallo && error.textContent.indexOf(fallo) === 0) error.textContent = '';
+          fallo = '';
+        } else {
+          fallo = motivo(res);
+          error.textContent = fallo;
         }
-      }
-      cerrarBurbuja(false);
-      var items = marcas.map(function (m) { return { points: m.points, comment: m.comment.replace(/\s+/g, ' ').trim() }; });
-      enviarBtn.disabled = true;
-      error.textContent = '';
-      pedir('POST', ruta('/marks'), { image: rutaImg, marks: items }).then(function (res) {
-        if (!res.ok) { enviarBtn.disabled = false; error.textContent = motivo(res); return; }
-        cerrar();
-        estado = res.data;
-        aviso = null;
-        marcasOcultas = false;
-        guardar();
-        pintar();
-        // Con chat, se le cuentan a Tino: arma la propuesta con esos cambios.
-        if (items.length && config.chat) enviar(textoMarcas(items));
+        pintarPie();
+        return res;
       });
+      pintarPie();
+      return guardando;
+    }
+    /** La ✕: nada se pierde. Si algo faltaba por guardar, se guarda antes; si no se pudo, lo dice y otra ✕ sale igual. */
+    function terminar() {
+      if (cerrando) return;
+      cerrarBurbuja(false);
+      if (salirIgual) { salir(); return; }
+      cerrando = true;
+      guardarMarcas().then(function (res) {
+        cerrando = false;
+        if (res.ok) { salir(); return; }
+        clearTimeout(porGuardar);
+        salirIgual = true;
+        error.textContent = motivo(res) + ' ' + T.markLeave;
+      });
+    }
+    function salir() {
+      cerrar();
+      if (huboCambios) pintar();
+      // Con chat, lo nuevo se le cuenta a Tino, todo junto: arma la propuesta con esos cambios.
+      var items = JSON.parse(guardadas), enSuEspacio = estado.photo && estado.photo.url === rutaImg;
+      if (config.chat && items.some(function (m) { return sabidas.indexOf(JSON.stringify(m)) < 0; })) contarMarcas(textoMarcas(items, enSuEspacio ? null : productoElegido()));
     }
 
     function tecla(e) {
       var escribiendoAqui = sr.activeElement && sr.activeElement.tagName === 'TEXTAREA';
-      if (e.key === 'Escape') { e.preventDefault(); if (burbuja) cerrarBurbuja(true); else cerrar(); }
+      if (e.key === 'Escape') { e.preventDefault(); if (burbuja) cerrarBurbuja(true); else if (sumarA >= 0) { sumarA = -1; refrescar(); } else terminar(); }
       else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !escribiendoAqui) { e.preventDefault(); quitarUltima(); }
     }
     var vv = window.visualViewport;
@@ -3097,6 +3513,7 @@
 
     function cerrar() {
       clearTimeout(ocultarChip);
+      clearTimeout(porGuardar);
       document.removeEventListener('keydown', tecla, true);
       window.removeEventListener('resize', medir);
       if (vv) { vv.removeEventListener('resize', ubicar); vv.removeEventListener('scroll', ubicar); }
@@ -3104,6 +3521,11 @@
       if (cap.parentNode) cap.parentNode.removeChild(cap);
       if (origen && origen.isConnected) try { origen.focus(); } catch (err) { /* nada */ }
     }
+  }
+
+  /** Le cuenta a Tino lo que marcó; si está respondiendo, en cuanto termine. */
+  function contarMarcas(texto) {
+    if (ocupado) marcasPorContar = texto; else enviar(texto);
   }
 
   /** Mientras haya un render en camino, se consulta el estado (hasta 3 minutos). */
@@ -3256,8 +3678,34 @@
     // Para pintar las medidas tras recargar la página sin volver a pedir la lista.
     local.prod = { type: p.type, name: p.name, unit: p.unit, image: p.image };
     guardar();
-    if (estado.projectType === p.type) { pintar(); return; }
+    if (estado.projectType === p.type) { if (!volverAlOriginal(p)) pintar(); return; }
     elegirTipo(p.type);
+  }
+
+  /**
+   * Tocó otra vez el producto que ya tenía: vuelve a verlo como en el catálogo,
+   * sin los cambios ni las marcas que llevaba (sus propuestas no se borran:
+   * Tino puede regresarlas). false si no tiene foto o no llevaba nada.
+   */
+  function volverAlOriginal(p) {
+    var lleva = estado.options.some(function (o) { return o.projectType === p.type; });
+    if (!p.image || !(lleva || estado.marks)) return false;
+    var letra = estado.activeOption, marcas = !!estado.marks;
+    local.viendo = null;
+    guardar();
+    ocupar(true);
+    pedir('POST', ruta('/update'), { projectType: p.type, original: true }).then(function (res) {
+      aplicar(res, function (d) {
+        estado = d;
+        // Ya estaba en la original: no hay nada que contarle.
+        if (d.activeOption === letra && marcas === !!d.marks) return;
+        local.replies = [];
+        local.messages.push({ from: 'bot', text: f(T.backOriginal, { p: p.name }) +
+          (config.chat ? ' ' + (puedeMarcar() ? T.backDraw : T.backTell) : '') });
+        guardar();
+      });
+    });
+    return true;
   }
 
   /** El producto de la lista que tiene elegido (código p{id}), o null si es un tipo fijo o nada. */
@@ -3445,8 +3893,8 @@
     if (pide) {
       return hallados.length ? { q: enSusPalabras(texto, usadosEn(hallados)), productos: hallados.map(function (x) { return x.p; }) } : { q: null, productos: null };
     }
-    // Ya eligió, o compara varios y habla de ellos: nombrarlos no es pedir el catálogo.
-    if (estado && (estado.projectType || mirando())) return null;
+    // Ya eligió: nombrar un producto no es pedir el catálogo.
+    if (estado && estado.projectType) return null;
     var fuertes = hallados.filter(function (x) { return x.fuerte; });
     return fuertes.length ? { q: enSusPalabras(texto, usadosEn(fuertes)), productos: fuertes.map(function (x) { return x.p; }) } : null;
   }
@@ -3576,7 +4024,8 @@
 
   /**
    * Tocó un producto del catálogo del chat: queda elegido y se lo cuenta a Tino
-   * («Me interesa: …»), que sigue la conversación desde ahí.
+   * («Me interesa: …»), que sigue la conversación desde ahí. Si ya era el
+   * elegido, vuelve a su foto original.
    */
   function elegirDelChat(p) {
     local.catalogo = null;
@@ -3585,7 +4034,7 @@
     local.prod = resumen(p);
     guardar();
     var decir = f(T.pickMsg, { p: p.name });
-    if (estado.projectType === p.type) { enviar(decir); return; }
+    if (estado.projectType === p.type) { if (!volverAlOriginal(p)) enviar(decir); return; }
     ocupar(true);
     pedir('POST', ruta('/update'), { projectType: p.type }).then(function (res) {
       if (!res.ok) { aplicar(res, function () {}); return; }
@@ -3673,10 +4122,10 @@
     var mensajes = local.messages || [];
     if (!mensajes.length) {
       // Empezó desde una imagen: el saludo ya cuenta con la foto.
-      var cuantos = vistos().length;
+      var cuantos = vistos().length, suyo = productoElegido();
       var saludo = !config.chat ? T.noChat : local.mode === 'image' && estado.photo ? T.helloImage
-        : !comparando() || estado.projectType ? T.hello
-        : cuantos > 1 ? f(T.cmpHello, { n: cuantos }) : cuantos ? T.cmpHelloOne : T.cmpHelloNone;
+        : !comparando() ? T.hello : !cuantos ? T.cmpHelloNone
+        : !suyo ? T.hello : f(cuantos > 1 ? T.cmpHello : T.cmpHelloOne, { n: cuantos, p: suyo.name });
       ui.log.appendChild(el('div', 'msg bot', saludo));
     }
     mensajes.forEach(function (m, i) {
@@ -3694,13 +4143,17 @@
       ui.log.appendChild(burbuja);
     });
     if (escribiendo) {
-      // Tino con los tres puntos mientras responde.
+      // Tino pensando mientras responde. Con render en pantallas amplias flota sobre el escenario y aquí quedan los tres puntos (CSS).
       var esc = el('div', 'typing');
       esc.setAttribute('role', 'status');
       esc.setAttribute('aria-label', T.typing);
       var mini = el('span', 'tino');
       mini.innerHTML = tino(ui.color, 'esc');
       esc.appendChild(mini);
+      var pens = nube();
+      pens.texto.textContent = espera.frase;
+      ui.pensandoChat = pens.texto;
+      esc.appendChild(pens.caja);
       var puntos = el('span', 'dots');
       for (var k = 0; k < 3; k++) puntos.appendChild(el('i'));
       esc.appendChild(puntos);
@@ -3711,8 +4164,7 @@
       // Eligió un producto de la lista y aún no hay propuesta: que diga sus medidas (o cuántos) en el chat.
       var elegido = productoElegido();
       ui.input.placeholder = activa() ? T.placeholder
-        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderReply)
-        : mirando() ? T.cmpPlaceholder : T.placeholderFirst;
+        : elegido ? (porArea(elegido.unit) ? T.placeholderMeasures : T.placeholderReply) : T.placeholderFirst;
       ui.input.disabled = ocupado;
       ui.send.disabled = ocupado;
     }
@@ -3767,6 +4219,12 @@
       var n = presupuestoPendiente;
       presupuestoPendiente = null;
       if (guardarPresupuesto(String(n))) return;
+    }
+    if (!si && marcasPorContar) {
+      var texto = marcasPorContar;
+      marcasPorContar = null;
+      enviar(texto);
+      return;
     }
     pintar();
   }
@@ -3868,50 +4326,58 @@
   }
 
   function pedirRender(letra) {
-    // El render es del elegido: si miraba otro, vuelve a él para verlo llegar.
+    // El render sale en su espacio: se ve esa foto mientras llega, no la del catálogo.
     local.viendo = null;
     guardar();
+    pidiendoRender = true;
     ocupar(true);
     pedir('POST', ruta('/options/' + encodeURIComponent(letra) + '/render')).then(function (res) {
+      pidiendoRender = false;
       consultaHasta = 0;
       aplicar(res, function (d) { estado = d; });
     });
   }
 
+  /** Si lo que arrastra es un archivo suyo. Las imágenes de una página el navegador también las da como archivo: las de esta traen su marca. */
+  function traeArchivo(e) {
+    var tipos = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.types) || []);
+    return tipos.indexOf('Files') >= 0 && tipos.indexOf(DE_LA_PAGINA) < 0;
+  }
+
   /**
-   * Arrastrar una imagen al planificador: mientras se arrastran archivos, el
-   * escenario se vuelve la zona donde soltarla; al soltar, se sube como la foto
-   * del diseño (la misma que el botón de imagen). Se cuentan las entradas y
-   * salidas porque cada hijo dispara las suyas.
+   * Arrastrar una imagen al planificador: mientras pasa por encima, el escenario
+   * se vuelve la zona donde soltarla; al soltar, se sube como la foto del diseño
+   * (la misma que el botón de imagen). El navegador avisa sin parar mientras
+   * arrastra (dragover): cuando deja de avisar, la zona se quita sola. No se
+   * cuentan entradas y salidas, porque si algo se vuelve a dibujar a medio
+   * arrastre la cuenta no cierra y la zona se quedaría tapando el diseño.
    */
   function prepararArrastre() {
-    var dentro = 0;
-    function conArchivos(e) {
-      var tipos = e.dataTransfer && e.dataTransfer.types;
-      return !!tipos && Array.prototype.indexOf.call(tipos, 'Files') >= 0;
-    }
+    var reloj = null;
     function sePuede() { return !!(local.mode && estado && !ocupado); }
-    function apagar() { dentro = 0; ui.center.classList.remove('arrastrando'); }
-    ui.body.addEventListener('dragenter', function (e) {
-      if (!conArchivos(e) || !sePuede()) return;
+    function apagar() { clearTimeout(reloj); ui.center.classList.remove('arrastrando'); }
+    function encima(e) {
+      // Si ya la atendió la zona del paso de la imagen, es de ella.
+      if (e.defaultPrevented || !traeArchivo(e)) return;
+      // Siempre se atiende: si no, al soltarla el navegador abriría el archivo y se iría de la página.
       e.preventDefault();
-      dentro++;
-      ui.center.classList.add('arrastrando');
-    });
-    ui.body.addEventListener('dragover', function (e) {
-      if (!conArchivos(e) || !sePuede()) return;
-      e.preventDefault();
+      if (!sePuede()) { e.dataTransfer.dropEffect = 'none'; apagar(); return; }
       e.dataTransfer.dropEffect = 'copy';
-    });
+      ui.center.classList.add('arrastrando');
+      clearTimeout(reloj);
+      reloj = setTimeout(apagar, 900);
+    }
+    ui.body.addEventListener('dragenter', encima);
+    ui.body.addEventListener('dragover', encima);
     ui.body.addEventListener('dragleave', function (e) {
-      if (!conArchivos(e)) return;
-      dentro = Math.max(0, dentro - 1);
-      if (!dentro) apagar();
+      // Al pasar de un elemento a otro también avisa: solo cuenta si salió del planificador.
+      var c = ui.body.getBoundingClientRect();
+      if (e.clientX <= c.left || e.clientX >= c.right || e.clientY <= c.top || e.clientY >= c.bottom) apagar();
     });
     ui.body.addEventListener('drop', function (e) {
-      if (!conArchivos(e)) return;
-      e.preventDefault();
       apagar();
+      if (e.defaultPrevented || !traeArchivo(e)) return;
+      e.preventDefault();
       var archivo = e.dataTransfer.files && e.dataTransfer.files[0];
       if (archivo && sePuede()) subirFoto(archivo);
     });
@@ -3925,7 +4391,7 @@
       return pedir('POST', ruta('/photo'), { data: data, name: archivo.name });
     }, function () {
       return { ok: false, status: 0, data: { message: T.photoErr } };
-    }).then(function (res) { aplicar(res, function (d) { estado = d; }); });
+    }).then(function (res) { aplicar(res, function (d) { estado = d; local.viendo = null; guardar(); }); });
   }
 
   function quitarFoto() {
@@ -4015,6 +4481,7 @@
     estado = null;
     if (consulta) { clearTimeout(consulta); consulta = null; }
     consultaHasta = 0;
+    acompanar();
     ui.log.textContent = '';
     // Con una sola forma de planificar no hay nada que elegir: diseño nuevo directo.
     if (modos().length < 2) local.mode = 'catalog';
@@ -4025,19 +4492,18 @@
 
   // ── sesión ──────────────────────────────────────────────────────────────
   function sesionNueva() {
+    marcasPorContar = null;
     ocupar(true);
     return pedir('POST', '/sessions', {}).then(function (res) {
       if (res.ok) {
         local.session = res.data.session;
         estado = res.data;
         guardar();
-        // El diseño anterior venció con productos apartados: el nuevo también los conoce.
-        if (comparando() && (local.vistos || []).length) avisarVistos();
       } else {
         aviso = motivo(res);
       }
       ocupado = false;
-      if (estado) pintar(); else pintarError();
+      if (estado) { pintar(); retomarElegido(); } else pintarError();
     });
   }
 
@@ -4052,6 +4518,7 @@
       if (res.ok) {
         estado = res.data;
         pintar();
+        retomarElegido();
       } else if (res.status === 404) {
         // El diseño venció: uno nuevo, con la misma forma de planificar que había elegido.
         local = { session: null, messages: [], replies: [], mode: local.mode };

@@ -51,6 +51,45 @@ class PlannerPromptTest {
     }
 
     @Test
+    fun `con un producto con foto sabe que el render parte de ella, sus marcas y cuando volvio a la original`() {
+        val cocina = ProjectType("p504", "Cocina Bambú", 504, "Unidad", imageVersion = 9)
+        val deCocina = { letra: String, padre: String?, pedidos: List<String>? ->
+            opcion(letra, null, padre).copy(projectType = "p504", spec = OptionSpec(504, requests = pedidos), details = emptyList())
+        }
+        val marcas = PlannerMarks("wm_copia", null, "wm_c", listOf(PlannerMark(1, "estos trastes no", listOf(listOf(0.5, 0.1)))),
+            product = "p504", image = "/pk_x/products/504/image?v=9")
+        val sesion = sesion(null).copy(projectType = "p504", marks = marcas)
+        val t = PlannerPrompt.texto(w, sesion, emptyList(), null, "GTQ", rendersMax = 3, tipoActivo = cocina)
+        assertTrue(t.contains("el render parte de la foto del catalogo de su producto (o de su ultima imagen, si ya tiene) y cambia solo lo que pida"), t)
+        assertTrue(t.contains("- Marcas que dibujo con el lapiz sobre la foto del catalogo de su producto (el render que parta de esa foto las aplica): " +
+            "1) arriba al centro: estos trastes no."), t)
+        assertTrue(t.contains("Si aun no tiene propuesta, crea la primera con esos cambios"), t)
+        assertTrue(t.contains("si no ha pedido ningun cambio saldra casi igual"), t)
+        assertFalse(t.contains("Volvio a ver el producto"), t)
+
+        // Toco otra vez el producto: la activa es la original y las de antes siguen ahi.
+        val opciones = listOf(deCocina("A", null, listOf("quitar los platos")), deCocina("B", null, null))
+        val volvio = PlannerPrompt.texto(w, sesion.copy(activeLetter = "B", marks = null), opciones, null, "GTQ", rendersMax = 3, tipoActivo = cocina)
+        assertTrue(volvio.contains("- Volvio a ver el producto como esta en el catalogo: la activa va sin los cambios de las otras"), volvio)
+        assertTrue(volvio.contains("(lo que llevaba es la A: si la quiere de vuelta, planificador.activar con esa letra)"), volvio)
+        // Se le dice la que tenia en pantalla, no una cualquiera; si no se sabe cual era, la mas reciente.
+        val tres = listOf(deCocina("A", null, null), deCocina("B", "A", listOf("sin platos")), deCocina("C", "B", listOf("sin platos", "sin copas")))
+        val deVuelta = { antes: String? ->
+            PlannerPrompt.texto(w, sesion.copy(activeLetter = "A", marks = null, beforeOriginal = antes), tres, null, "GTQ", rendersMax = 3, tipoActivo = cocina)
+        }
+        assertTrue(deVuelta("B").contains("lo que llevaba es la B:"), deVuelta("B"))
+        assertTrue(deVuelta("C").contains("lo que llevaba es la C:"), deVuelta("C"))
+        assertTrue(deVuelta(null).contains("lo que llevaba es la C:"), deVuelta(null))
+        val conCambios = PlannerPrompt.texto(w, sesion.copy(activeLetter = "A", marks = null), opciones, null, "GTQ", rendersMax = 3, tipoActivo = cocina)
+        assertFalse(conCambios.contains("Volvio a ver el producto"), conCambios)
+
+        // Un tipo fijo no tiene foto del catalogo: como siempre.
+        val fijo = PlannerPrompt.texto(w, sesion("20000"), emptyList(), pergola(), "GTQ", rendersMax = 3)
+        assertTrue(fijo.contains("Sin foto de su espacio (puede subirla para que el render salga sobre ella)"), fijo)
+        assertFalse(fijo.contains("saldra casi igual"), fijo)
+    }
+
+    @Test
     fun `el agente ve el presupuesto, las opciones con su semaforo y los codes`() {
         val t = PlannerPrompt.texto(w, sesion("20000", "B", mapOf("uso" to "Patio trasero")),
             listOf(opcion("A", "16400.00"), opcion("B", "24800.00", "A")), pergola(), "GTQ")

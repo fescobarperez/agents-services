@@ -76,6 +76,15 @@ class PlannerCompartidoTest {
     }
 
     @Test
+    fun `si salio de la foto del catalogo lo dice, no la llama foto de su espacio`() {
+        val html = PlannerCompartido.pagina(datos, "u", "m", "o", null, "https://s.gt/f", delCatalogo = true)
+        assertTrue(html.contains("alt=\"Foto del catálogo que eligió\""), html)
+        assertTrue(html.contains("<h2>Foto del catálogo que eligió</h2><p>El render parte de esta foto del producto"), html)
+        assertFalse(html.contains("espacio del cliente"), html)
+        assertTrue(PlannerCompartido.pagina(datos.copy(lang = "en"), "u", "m", "o", null, "f", delCatalogo = true).contains("<h2>Catalog photo they chose</h2>"))
+    }
+
+    @Test
     fun `escapa lo que viene del diseño y no acepta un color que no sea hexadecimal`() {
         val malo = datos.copy(titulo = "Deck \"<script>alert(1)</script>", opcion = "A · it's", acento = "red;}body{display:none",
             notas = listOf("<b>" to "<img src=x onerror=alert(1)>"), otras = listOf("<script>"))

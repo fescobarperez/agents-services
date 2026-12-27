@@ -85,7 +85,7 @@ open class TenantAdminService(
                     tiposDe(p.projectTypesJson).map { PlannerProjectTypeView(it.code, it.label, it.productId) },
                     p.fitThresholdPct, p.retentionDays, p.maxOptions, p.contactWhatsapp, p.active, p.tenantAgentId,
                     p.createdAt.toString(), categoriasDe(p.categoryIdsJson), p.chatCatalog, textosDe(p.catalogWordsJson),
-                    p.compareMax,
+                    p.compareMax, p.tinoStyle, textosDe(p.thinkPhrasesJson), textosDe(p.renderPhrasesJson),
                 )
             },
             plannerScriptUrl = plannerScriptUrl,
@@ -261,7 +261,8 @@ open class TenantAdminService(
     /**
      * Crea un planificador: {name, allowedOrigins, projectTypes:[{code,label,productId}],
      * title?, accentColor?, lang?, fitThresholdPct?, retentionDays?, maxOptions?, contactWhatsapp?,
-     * chatCatalog?, catalogWords?, compareMax?, tenantAgentId?}. Cada producto se verifica en el ERP de la empresa.
+     * chatCatalog?, catalogWords?, compareMax?, tinoStyle?, thinkPhrases?, renderPhrases?,
+     * tenantAgentId?}. Cada producto se verifica en el ERP de la empresa.
      */
     @Transactional
     open fun createPlannerWidget(tenantId: Long, body: Map<String, Any?>): TenantAiView {
@@ -275,6 +276,7 @@ open class TenantAdminService(
             tenantId, llave, json.writeValueAsString(CAPACIDADES_PLANIFICADOR), draft,
             json.writeValueAsString(draft.origins), json.writeValueAsString(draft.projectTypes),
             json.writeValueAsString(draft.categoryIds), json.writeValueAsString(draft.catalogWords),
+            json.writeValueAsString(draft.thinkPhrases), json.writeValueAsString(draft.renderPhrases),
         )
         agente?.let { repo.assign(id, tenantId, it.agentId, it.id) }
         adminService.invalidar()
@@ -293,7 +295,8 @@ open class TenantAdminService(
         val actual = PlannerWidgetRules.Draft(
             p.name, p.origins, p.title, p.accentColor, p.lang, tiposDe(p.projectTypesJson),
             p.fitThresholdPct, p.retentionDays, p.maxOptions, p.contactWhatsapp, categoriasDe(p.categoryIdsJson),
-            p.chatCatalog, textosDe(p.catalogWordsJson), p.compareMax,
+            p.chatCatalog, textosDe(p.catalogWordsJson), p.compareMax, p.tinoStyle,
+            textosDe(p.thinkPhrasesJson), textosDe(p.renderPhrasesJson),
         )
         val (draft, errores) = PlannerWidgetRules.validar(body, actual)
         val activo = if (body.containsKey("active")) Parse.bool(body["active"]).also { if (it == null) errores["active"] = "Valor inválido" } else null
@@ -305,6 +308,7 @@ open class TenantAdminService(
         repo.updatePlannerWidget(
             channelId, draft, json.writeValueAsString(draft.origins), json.writeValueAsString(draft.projectTypes),
             json.writeValueAsString(draft.categoryIds), json.writeValueAsString(draft.catalogWords),
+            json.writeValueAsString(draft.thinkPhrases), json.writeValueAsString(draft.renderPhrases),
         )
         activo?.let { repo.setChannelActive(channelId, it) }
         if (body.containsKey("tenantAgentId") && agente?.id != p.tenantAgentId) {

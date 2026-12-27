@@ -40,6 +40,8 @@ object PlannerPrompt {
         appendLine("Planificador por presupuesto: lo que el visitante ve ahora en pantalla.")
         appendLine("- Presupuesto: ${s.budget?.let(m) ?: "aun no lo indica (preguntalo si hace falta para orientar)"}")
         val tipo = tipoActivo ?: w.projectTypes.firstOrNull { it.code == s.projectType }
+        // Eligio un producto con foto: esa foto es la base de sus renders.
+        val conFotoDelCatalogo = tipo?.imageVersion != null
         val fijos = if (w.projectTypes.isEmpty()) "" else " Tipos fijos: ${w.projectTypes.joinToString(", ") { "${it.code}=${it.label}" }}."
         val deLista = if (categorias.isEmpty()) "" else " Categorias (elige producto de la lista o con planificador.productos): " +
             categorias.joinToString(", ") { "${it.name} (${it.id})" } + "."
@@ -48,30 +50,67 @@ object PlannerPrompt {
             appendLine("- De que se trata (ficha del producto): ${it.replace(Regex("\\s+"), " ").take(LARGO_FICHA)}")
         }
         if (comparando.size > 1 || (comparando.isNotEmpty() && tipo == null)) {
-            appendLine("- Productos que aparto para comparar, en ese orden (los ve uno por uno; solo uno puede quedar elegido): " +
+            appendLine("- Productos que aparto para comparar, en ese orden (en pantalla ve solo el elegido): " +
                 comparando.joinToString("; ") { p ->
                     "${p.label} (${p.code})" + (p.description?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.replace(Regex("\\s+"), " ").take(LARGO_COMPARADO)}" } ?: "")
                 } + "." +
                 (if (tipo == null) " Todavia no elige: si pregunta, ayudalo a decidir entre ellos; no pidas medidas ni armes la propuesta hasta que elija. " +
-                    "Lo elige con el boton «Elegir este» o si te dice cual (marcalo con planificador.producto)." else ""))
+                    "Lo elige tocando su miniatura o si te dice cual (marcalo con planificador.producto)."
+                else " Cambia de uno a otro tocando su miniatura, sin avisarte: habla del elegido, aunque antes hablaran de otro."))
+        }
+        // Lleva varios: los mensajes dicen de cual hablan ([PlannerService.sobreCual]).
+        if (tipo != null && (comparando.any { it.code != tipo.code } || opciones.any { it.projectType != tipo.code })) {
+            appendLine("- Sus mensajes empiezan con ${sobre("producto")}: el que tenia elegido al escribir. Lo que pide ahi es solo para ese producto; " +
+                "no lo apliques a otro ni le sumes lo que pidio para otro. Es una nota interna: no la escribas ni la menciones.")
         }
         if (s.notes.isNotEmpty()) appendLine("- Notas: ${s.notes.entries.joinToString("; ") { "${it.key}=${it.value}" }}")
+        // Al comparar, las propuestas de los demas productos son otros diseños: aparte, para que no parta de ellas.
+        val (suyas, ajenas) = opciones.partition { s.projectType == null || it.projectType == s.projectType }
         if (opciones.isEmpty()) {
             appendLine("- Opciones: ninguna todavia.")
         } else {
-            appendLine("- Opciones (activa: ${s.activeLetter ?: "-"}; maximo ${w.maxOptions}):")
-            opciones.forEach { o -> appendLine("  ${linea(o, s.budget, w.fitThresholdPct, currency)}") }
+            if (suyas.isEmpty()) {
+                appendLine("- Opciones del producto elegido: ninguna todavia (la primera se crea sin desde; maximo ${w.maxOptions} entre todos).")
+            } else {
+                appendLine("- Opciones (activa: ${s.activeLetter ?: "-"}; maximo ${w.maxOptions}):")
+                suyas.forEach { o -> appendLine("  ${linea(o, s.budget, w.fitThresholdPct, currency)}") }
+            }
+            if (ajenas.isNotEmpty()) {
+                appendLine("- Opciones de OTROS productos que vio antes. No partas de ellas ni les apliques lo que pide ahora, que es para el elegido; " +
+                    "solo si dice que quiere volver a uno de esos, planificador.activar con su letra:")
+                ajenas.forEach { o ->
+                    val de = (comparando + w.projectTypes).firstOrNull { it.code == o.projectType }?.let { "${it.label} (${it.code})" } ?: o.projectType
+                    appendLine("  [$de] ${linea(o, s.budget, w.fitThresholdPct, currency)}")
+                }
+            }
+            val activa = opciones.firstOrNull { it.letter == s.activeLetter }
+            val otras = opciones.filter { it.letter != activa?.letter && it.projectType == activa?.projectType }
+            if (conFotoDelCatalogo && activa != null && activa.renderMediaId == null && PlannerBase.esOriginal(activa, opciones) && otras.isNotEmpty()) {
+                // La que tenia en pantalla; si no paso por ahi (Tino la activo), la mas reciente.
+                val llevaba = otras.firstOrNull { it.letter == s.beforeOriginal } ?: otras.last()
+                appendLine("- Volvio a ver el producto como esta en el catalogo: la activa va sin los cambios de las otras; no los repitas si no los pide " +
+                    "(lo que llevaba es la ${llevaba.letter}: si la quiere de vuelta, planificador.activar con esa letra).")
+            }
         }
         if (rendersMax > 0) {
             val con = opciones.filter { it.renderStatus == PlannerService.RENDER_LISTO }.map { it.letter }
             val enCamino = opciones.filter { it.renderStatus == PlannerService.RENDER_EN_CAMINO }.map { it.letter }
             appendLine("- Renders de este diseño: ${s.rendersUsed} de $rendersMax" + (if (con.isEmpty()) "" else "; ya tienen render: ${con.joinToString(", ")}") +
                 (if (enCamino.isEmpty()) "" else "; en camino: ${enCamino.joinToString(", ")}") +
-                (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella; lo que se ve en ella esta en la conversacion como [Foto del cliente])." else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
+                (if (s.photoMediaId != null) ". Subio foto de su espacio (el render sale sobre ella; lo que se ve en ella esta en la conversacion como [Foto del cliente])."
+                else if (conFotoDelCatalogo) ". Sin foto de su espacio: el render parte de la foto del catalogo de su producto (o de su ultima imagen, si ya tiene) y cambia solo lo que pida; si sube la de su espacio, el diseño sale ahi."
+                else ". Sin foto de su espacio (puede subirla para que el render salga sobre ella)."))
             PlannerMarcas.vigentes(s, opciones)?.let { m ->
-                val sobre = m.letter?.let { "el render de la propuesta $it" } ?: "la foto de su espacio"
-                val alcance = if (m.letter != null) "el siguiente render de esa propuesta, o de una que salga de ella, las aplica"
-                else "los renders sobre su foto las toman en cuenta"
+                val sobre = when {
+                    m.product != null -> "la foto del catalogo de su producto"
+                    m.letter != null -> "el render de la propuesta ${m.letter}"
+                    else -> "la foto de su espacio"
+                }
+                val alcance = when {
+                    m.product != null -> "el render que parta de esa foto las aplica"
+                    m.letter != null -> "el siguiente render de esa propuesta, o de una que salga de ella, las aplica"
+                    else -> "los renders sobre su foto las toman en cuenta"
+                }
                 appendLine("- Marcas que dibujo con el lapiz sobre $sobre ($alcance): ${PlannerMarcas.lista(m.items)}.")
             }
         }
@@ -83,12 +122,15 @@ object PlannerPrompt {
             " Si ya sabes que producto quiere pero aun no se puede armar (faltan medidas u otro dato), marcalo enseguida con planificador.producto." +
             " Elige el producto que es exactamente lo que pidio, no uno que trae mas cosas: si pide solo un deck, un deck y no un «deck con pérgola»." +
             " Si el producto elegido no es lo que quiere, cambia de producto; no lo arregles con un cambio pedido.")
-        appendLine("2. El visitante ve UNA sola propuesta: la opcion activa. Cada cambio que pida es una opcion NUEVA con desde=<letra activa> (nunca reemplaces ni borres): " +
-            "queda activa y es la que ve. No le hables de opciones ni de letras (A, B…): di «tu propuesta». Si quiere volver a como estaba antes, usa planificador.activar.")
+        appendLine("2. El visitante ve UNA sola propuesta: la opcion activa. Cada cambio que pida es una opcion NUEVA con desde=<letra activa>, o sin desde si no hay activa (nunca reemplaces ni borres): " +
+            "queda activa y es la que ve. No le hables de opciones ni de letras (A, B…): di «tu propuesta». Si quiere volver a como estaba antes, usa planificador.activar." +
+            (if (conFotoDelCatalogo) " Si quiere verlo otra vez como en la foto del catalogo, sin sus cambios, crea la propuesta sin desde, con las medidas que ya tenia." else ""))
         appendLine("   Si pide un material, acabado u otro cambio que la plantilla no tiene (o el producto no tiene plantilla), no digas que no se puede: " +
             "crea la propuesta nueva con planificador.opcion(desde=<letra activa>, cambios=<lo que pidio>). Mantiene el total, se dibuja en el render y va " +
             "en el mensaje al asesor; dile que un asesor confirma el precio de ese cambio. Si la plantilla si lo tiene como eleccion, usa opciones (eso si cambia el precio).")
-        appendLine("   `cambios` es solo para eso: un material o acabado que la plantilla no tiene. Las medidas van siempre en medidas (ancho, profundidad…) o cantidad, " +
+        appendLine("   `cambios` es para eso (un material o acabado que la plantilla no tiene) y para lo que quiera quitar, agregar o cambiar en la imagen (un objeto, un color): " +
+            "escribelo como una orden corta y completa, p. ej. «quitar los platos de la repisa de arriba». Si solo es un adorno de la foto, no hables de su precio. " +
+            "Las medidas van siempre en medidas (ancho, profundidad…) o cantidad, " +
             "nunca en cambios, y lo que describe del proyecto (para que es, donde va) va con planificador.anotar.")
         appendLine("   No ofrezcas elegir algo que la plantilla no tiene: ofrece solo sus Opciones; si dice «ninguna» (o no hay plantilla), no propongas colores, " +
             "acabados ni otras elecciones. Si el visitante las pide, van como cambio pedido.")
@@ -104,7 +146,8 @@ object PlannerPrompt {
             appendLine("8. El render se pide con el boton «Ver render» de su propuesta, o con planificador.render si lo pide en el chat. Hay $rendersMax por diseño: " +
                 "antes del primero confirma lo que suele olvidarse (por ejemplo una o dos aguas) para no gastarlo. Si se pasa del presupuesto, igual se puede. " +
                 "Si su propuesta ya tiene render y pide verla otra vez (por ejemplo, despues de subir la foto de su espacio), planificador.render hace otra imagen " +
-                "y cuenta contra el tope. Si pide un cambio, primero crea la propuesta nueva y luego pide su render.")
+                "y cuenta contra el tope. Si pide un cambio, primero crea la propuesta nueva y luego pide su render." +
+                (if (conFotoDelCatalogo) " El render cambia solo lo pedido sobre la imagen que ya ve: si no ha pedido ningun cambio saldra casi igual; diselo antes de gastarlo." else ""))
         } else {
             appendLine("8. Este planificador no hace imagenes del diseño: no las ofrezcas.")
         }
@@ -129,12 +172,17 @@ object PlannerPrompt {
             })
         appendLine("12. Trata al visitante de «tú», como la pantalla del planificador, salvo que las indicaciones de estilo de la empresa pidan otra cosa.")
         if (rendersMax > 0) {
-            appendLine("13. Puede marcar con un lapiz sobre el render o la foto y escribir que cambiaria en cada marca (te lo cuenta como «Marqué…» y esta en Marcas). " +
-                "Cada marca de un render es un cambio en esa zona: crea la propuesta nueva desde la que marco con planificador.opcion (cambios = lo de cada marca, " +
+            appendLine("13. Puede marcar con un lapiz sobre el render, la foto de su espacio o la del catalogo y escribir que cambiaria en cada marca (te lo cuenta como «Marqué…» y esta en Marcas). " +
+                "Cada marca de un render o de la foto del catalogo es un cambio en esa zona: crea la propuesta nueva desde la que marco (sin desde si marco la foto del catalogo y no hay activa) con planificador.opcion (cambios = lo de cada marca, " +
                 "u opciones si la plantilla lo tiene) y dile en una frase que el siguiente render aplica sus marcas; no pidas el render si no lo pide. " +
+                "Una marca «en 2 lugares» es el mismo cambio en cada uno (p. ej. dos lamparas, una por linea): dilo asi en ese cambio. " +
+                "Si aun no tiene propuesta, crea la primera con esos cambios (si para crearla faltan medidas, pidelas y ponlos al crearla). " +
                 "Si en la foto de su espacio solo marca donde va el proyecto, no hace falta propuesta nueva.")
         }
     }.trimEnd()
+
+    /** Con que empieza un mensaje cuando lleva varios productos: «[Sobre: Cocina de Finca]». */
+    fun sobre(producto: String): String = "[Sobre: $producto]"
 
     /** «B · Dos aguas, teja + luces — Q 24,800 · se pasa por Q 4,800 · sugerencia …». */
     fun linea(o: PlannerOptionRow, presupuesto: BigDecimal?, umbral: BigDecimal, currency: String): String {

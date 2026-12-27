@@ -31,8 +31,12 @@ object PlannerSpecs {
     const val MEDIDAS_KEY = "medidas"
     val MAX_CANTIDAD = BigDecimal("1000")
     const val MAX_VALORES = 30
-    /** Cambios pedidos por opcion y largo de cada uno. */
-    const val MAX_PEDIDOS = 5
+    /**
+     * Cambios pedidos por opcion (se van acumulando de una propuesta a la
+     * siguiente: caben todas las marcas de una imagen y los de antes) y largo de
+     * cada uno.
+     */
+    const val MAX_PEDIDOS = 12
     const val LARGO_PEDIDO = 120
     const val ETIQUETA_PEDIDO = "Cambio pedido (precio por confirmar)"
     /** Unidades que no se escriben junto a la cantidad («2», no «2 Unidad»). */

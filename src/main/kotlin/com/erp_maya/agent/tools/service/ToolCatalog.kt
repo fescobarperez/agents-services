@@ -587,7 +587,7 @@ class ToolCatalog @Inject constructor(
                 "(desde=letra) sin borrar las anteriores. Manda solo lo que cambia: lo demas se queda como en la opcion " +
                 "de origen o por defecto.",
             parameters = listOf(
-                ToolParameter("desde", "string", false, "Letra de la opcion de la que parte (la activa, si es un cambio)"),
+                ToolParameter("desde", "string", false, "Letra de la opcion de la que parte (la activa, si es un cambio). Solo una del producto elegido; si no tiene, vacio"),
                 ToolParameter("tipo", "string", false, "Code del tipo de proyecto o del producto (p. ej. p7); por defecto el de la sesion"),
                 ToolParameter("medidas", "string", false, "Medidas por code, p. ej. 'ancho=4; profundidad=3; alto=2.4'. " +
                     "En un producto que se vende por m², ancho y profundidad dan el area (la cantidad)"),

@@ -1,5 +1,6 @@
 package com.erp_maya.agent.admin
 
+import com.erp_maya.agent.channel.planner.TINO_CLASICO
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.micronaut.serde.annotation.Serdeable
 import java.math.BigDecimal
@@ -284,6 +285,11 @@ data class PlannerWidgetView(
     val catalogWords: List<String> = emptyList(),
     /** Cuantos productos del catalogo puede apartar el visitante para compararlos (1 = sin comparar). */
     val compareMax: Int = 3,
+    /** Acabado de Tino en el planificador: classic o wood. */
+    val tinoStyle: String = TINO_CLASICO,
+    /** Lo que Tino va pensando mientras responde y mientras prepara el render. Vacías: las del widget, en su idioma. */
+    val thinkPhrases: List<String> = emptyList(),
+    val renderPhrases: List<String> = emptyList(),
 )
 
 @Serdeable

@@ -174,10 +174,12 @@ class PlannerSpecsTest {
     }
 
     @Test
-    fun `sin plantilla se aceptan cambios pedidos, hasta cinco`() {
+    fun `sin plantilla se aceptan cambios pedidos, todas las marcas de una imagen y los de antes`() {
         val deck = OptionSpec(PlannerFixtures.PRODUCTO_DECK, params = mapOf("ancho" to q("5")), requests = listOf("tablas color gris"))
         PlannerSpecs.validar(deck, null)
-        assertEquals("requests", error(deck.copy(requests = (1..6).map { "cambio $it" }), null).field)
+        PlannerSpecs.validar(deck.copy(requests = (1..PlannerSpecs.MAX_PEDIDOS).map { "cambio $it" }), null)
+        assertEquals("requests", error(deck.copy(requests = (0..PlannerSpecs.MAX_PEDIDOS).map { "cambio $it" }), null).field)
+        assertTrue(PlannerSpecs.MAX_PEDIDOS > PlannerMarcas.MAX_MARCAS)
     }
 
     @Test

@@ -39,7 +39,8 @@ open class ImagenService {
 
     /**
      * La imagen abierta y reducida (lado mayor `ladoMaximo`), en RGB, para
-     * dibujar encima: las marcas del visitante sobre su render o su foto.
+     * dibujar encima: las marcas del visitante sobre su render, su foto o la del
+     * catalogo (el ERP guarda las de los productos en WebP; lo lee imageio-webp).
      */
     open fun lienzo(bytes: ByteArray, ladoMaximo: Int = LADO_MAXIMO): BufferedImage {
         if (bytes.size > MAX_BYTES) throw ImagenNoSoportadaException("La foto pesa mas de ${MAX_BYTES / 1_048_576} MB")
@@ -57,8 +58,7 @@ open class ImagenService {
         return when (formato(bytes)) {
             Formato.JPEG -> reducir(bytes, "image/jpeg", ladoMaximo, sinRecomprimir)
             Formato.PNG -> reducir(bytes, "image/png", ladoMaximo, sinRecomprimir)
-            // ImageIO no lee WebP sin librerias extra: se manda tal cual (el
-            // limite de tamaño ya se reviso); los proveedores lo aceptan.
+            // Se manda tal cual (el limite de tamaño ya se reviso): los proveedores lo aceptan.
             Formato.WEBP -> ImagenParaModelo(bytes, "image/webp")
             null -> throw ImagenNoSoportadaException("Formato de imagen no soportado")
         }

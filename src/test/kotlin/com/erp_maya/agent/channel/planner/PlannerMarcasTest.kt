@@ -81,6 +81,27 @@ class PlannerMarcasTest {
     }
 
     @Test
+    fun `una marca puede ir en varios lugares, con un solo comentario y un solo numero`() {
+        fun linea(vararg p: Pair<Double, Double>) = p.map { listOf(it.first, it.second) }
+        val m = PlannerMarcas.normalizar(listOf(
+            PlannerMarkIn(linea(0.33 to 0.05, 0.34 to 0.3), "agrega lámparas colgantes", listOf(linea(0.6 to 0.05, 0.6 to 0.3), linea(0.9 to 0.1), emptyList())),
+            marca("la isla más grande hasta acá", 0.78 to 0.6, 0.93 to 0.9),
+        ))
+        assertEquals(listOf(1, 2), m.map { it.n })
+        assertEquals(3, PlannerMarcas.trazos(m[0]).size, "sin el trazo vacío")
+        assertNull(m[1].more, "una línea sola queda como siempre")
+        assertEquals("1) en 3 lugares (arriba al centro y arriba a la derecha): agrega lámparas colgantes; 2) abajo a la derecha: la isla más grande hasta acá",
+            PlannerMarcas.lista(m))
+        assertEquals("in 3 places (top center and top right)", PlannerMarcas.donde(m[0], "en"))
+        assertEquals("en 2 lugares (arriba al centro)", PlannerMarcas.donde(m[0].copy(more = m[0].more!!.take(1))), "la zona, una vez")
+        // Si el primer trazo no trae puntos, vale el siguiente.
+        assertEquals(linea(0.5 to 0.5), PlannerMarcas.normalizar(listOf(PlannerMarkIn(emptyList(), "x", listOf(linea(0.5 to 0.5))))).single().points)
+        assertEquals("TOO_MANY", assertThrows(WebException::class.java) {
+            PlannerMarcas.normalizar(listOf(PlannerMarkIn(linea(0.1 to 0.1), "x", List(PlannerMarcas.MAX_TRAZOS) { linea(0.2 to 0.2) })))
+        }.code)
+    }
+
+    @Test
     fun `las de un render van a esa propuesta y a las que salen de ella, las de la foto a todas`() {
         val opciones = listOf(opcion("A", render = "wm_a"), opcion("B", "A", render = "wm_b"), opcion("C", "B"), opcion("D"))
         val delRender = marcas("B", "wm_b")
@@ -89,6 +110,29 @@ class PlannerMarcasTest {
         assertFalse(PlannerMarcas.aplica(delRender, opciones[0], opciones), "la de antes no")
         assertFalse(PlannerMarcas.aplica(delRender, opciones[3], opciones), "otra desde cero no")
         assertTrue(PlannerMarcas.aplica(marcas(null, "wm_foto"), opciones[3], opciones))
+        // Desde la marcada, pero de otro producto: su imagen es otra.
+        val otro = opcion("E", "B").copy(projectType = "deck")
+        assertFalse(PlannerMarcas.aplica(delRender, otro, opciones + otro))
+    }
+
+    @Test
+    fun `las de la foto del catalogo van al render que parte de esa foto`() {
+        val m = marcas(null, "wm_copia").copy(product = "pergola", image = "/pk/products/501/image?v=3")
+        val limpia = opcion("A")
+        val desde = opcion("B", "A")
+        assertTrue(PlannerMarcas.aplica(m, limpia, listOf(limpia, desde)))
+        assertTrue(PlannerMarcas.aplica(m, desde, listOf(limpia, desde)), "la que Tino armo con esos cambios")
+        // A ya tiene su imagen: la siguiente parte de ella, no de la foto del catalogo.
+        val conImagen = opcion("A", render = "wm_a")
+        assertFalse(PlannerMarcas.aplica(m, conImagen, listOf(conImagen, desde)))
+        assertFalse(PlannerMarcas.aplica(m, desde, listOf(conImagen, desde)))
+        val deck = opcion("C").copy(projectType = "deck")
+        assertFalse(PlannerMarcas.aplica(m, deck, listOf(deck)), "la foto es de otro producto")
+
+        // Vigentes mientras ese sea su producto y no suba la foto de su espacio (tomaria su lugar en pantalla).
+        assertEquals("wm_copia", PlannerMarcas.vigentes(sesion(m), emptyList())?.media, "ni siquiera hace falta una propuesta")
+        assertNull(PlannerMarcas.vigentes(sesion(m, foto = "wm_foto"), emptyList()))
+        assertNull(PlannerMarcas.vigentes(sesion(m).copy(projectType = "deck"), emptyList()))
     }
 
     @Test
@@ -114,5 +158,10 @@ class PlannerMarcasTest {
         // El numero va en un circulo rojo al inicio del trazo.
         val inicio = Color(img.getRGB(80 - 9, 150))
         assertTrue(inicio.red > 200, "circulo del numero: $inicio")
+
+        // Con varios trazos, cada uno se dibuja con su numero.
+        PlannerMarcas.dibujar(img, listOf(PlannerMark(1, "x", listOf(listOf(0.2, 0.2), listOf(0.8, 0.2)), listOf(listOf(listOf(0.2, 0.8), listOf(0.8, 0.8))))))
+        for (y in listOf(60, 240)) assertTrue(Color(img.getRGB(200, y)).let { it.red > 200 && it.green < 90 }, "trazo en y=$y")
+        assertTrue(Color(img.getRGB(80 - 9, 240)).red > 200, "el segundo tambien lleva su circulo")
     }
 }

@@ -209,6 +209,35 @@ class PlannerCategoriasFlowTest {
         assertEquals(HttpStatus.NOT_FOUND, ajena.status)
     }
 
+    /** Sin copias viejas por una hora tras un despliegue: el navegador pregunta en cada carga y solo baja el script si cambio. */
+    @Test
+    fun `el script se revisa en cada carga y no se vuelve a bajar si no cambio`() {
+        fun pedir(huella: String?) = http.toBlocking().exchange(
+            HttpRequest.GET<Any>("/v1/planner/embed.js").also { r -> huella?.let { r.header("If-None-Match", it) } }, ByteArray::class.java,
+        )
+        val primera = pedir(null)
+        val script = javaClass.getResourceAsStream("/web/planner.js")!!.use { it.readBytes() }
+        assertEquals(HttpStatus.OK, primera.status)
+        assertArrayEquals(script, primera.body())
+        assertEquals("application/javascript", primera.contentType.get().name)
+        assertEquals("no-cache", primera.header("Cache-Control"))
+        assertEquals("*", primera.header("Access-Control-Allow-Origin"))
+        val huella = primera.header("ETag")!!
+
+        // La misma, sola, entre otras o sin la marca de debil: no se manda otra vez.
+        for (copia in listOf(huella, "\"otra\", $huella", huella.removePrefix("W/"))) {
+            val igual = pedir(copia)
+            assertEquals(HttpStatus.NOT_MODIFIED, igual.status, copia)
+            assertTrue(igual.body()?.isEmpty() ?: true, copia)
+            assertEquals(huella, igual.header("ETag"))
+            assertEquals("no-cache", igual.header("Cache-Control"))
+        }
+        // La de una version anterior: baja la nueva completa.
+        val nueva = pedir("W/\"anterior\"")
+        assertEquals(HttpStatus.OK, nueva.status)
+        assertArrayEquals(script, nueva.body())
+    }
+
     private fun ejecutar(sql: String) {
         dataSourceResolver.resolve(dataSource).connection.use { con -> con.createStatement().use { it.execute(sql) } }
     }

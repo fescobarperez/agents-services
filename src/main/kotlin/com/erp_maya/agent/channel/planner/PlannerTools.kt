@@ -54,6 +54,12 @@ open class PlannerTools(private val planner: PlannerService) {
                 }
                 RENDER -> {
                     val letra = (call.stringArg("letra") ?: s.activeLetter ?: falta("letra")).trim().uppercase()
+                    // El render se ve en pantalla: el de otro producto no le mostraria nada y gastaria uno.
+                    val ahora = planner.sesion(w, s.id)
+                    if (planner.opciones(ahora).any { it.letter == letra && ahora.projectType != null && it.projectType != ahora.projectType }) {
+                        throw WebException(409, "OTHER_PRODUCT", "La opción $letra es de otro producto, no del que tiene elegido: " +
+                            "crea primero la propuesta del elegido (planificador.opcion sin desde) y pide el render de esa")
+                    }
                     val numero = planner.pedirRender(w, s, letra, null)
                     val r = planner.estado(w, planner.sesion(w, s.id)).renders
                     ToolResult.Ok(call.name, if (numero != null) mapOf(
@@ -104,6 +110,9 @@ open class PlannerTools(private val planner: PlannerService) {
         ))
         val ahora = planner.sesion(w, s.id)
         val fila = planner.opciones(ahora).first { it.letter == letra }
+        // Pidio partir de la propuesta de otro producto sin decir que cambiaba de producto.
+        val ajena = call.stringArg("desde")?.trim()?.uppercase()?.let { d -> planner.opciones(ahora).firstOrNull { it.letter == d } }
+            ?.takeIf { it.projectType != fila.projectType }
         val vista = PlannerService.vista(fila, ahora.budget, w.fitThresholdPct)
         val moneda = WebCarts.moneda(w.locale)
         val plantilla = planner.plantillaDe(w, fila.projectType)
@@ -113,13 +122,18 @@ open class PlannerTools(private val planner: PlannerService) {
         return mapOf(
             "letra" to letra,
             "titulo" to fila.title,
+            "producto" to planner.tipoProyecto(w, fila.projectType).label,
+            "aviso" to ajena?.let {
+                "La ${it.letter} es de otro producto: esta salio del que tiene elegido y no lleva lo de aquella. Habla del elegido. " +
+                    "Si lo que pidio era volver al otro, usa planificador.activar con la ${it.letter} y haz ahi el cambio."
+            },
             "total" to fila.total?.let { PlannerPrompt.dinero(it, moneda) },
             "precio" to if (fila.pricing == PlannerService.PRICING_REVIEW) "por confirmar: lo confirma un asesor" else "total final estimado",
             "semaforo" to PlannerPrompt.linea(fila, ahora.budget, w.fitThresholdPct, moneda).substringAfter(" — "),
             "sugerencia" to vista.suggestion?.let { "${it.label} = ${PlannerPrompt.dinero(it.total, moneda)}${if (it.fits) " (encaja)" else " (aun se pasa)"}" },
             "porDefecto" to porDefecto,
             "cambiosPedidos" to fila.spec.pedidos().takeIf { it.isNotEmpty() }?.let { c ->
-                "${c.joinToString("; ")}: van en la propuesta y en su render, pero no cambian el total; el precio de esos cambios lo confirma un asesor (díselo)."
+                "${c.joinToString("; ")}: van en la propuesta y en su render, pero no cambian el total; el precio de esos cambios lo confirma un asesor (díselo, salvo que solo sea un adorno de la foto)."
             },
         )
     }

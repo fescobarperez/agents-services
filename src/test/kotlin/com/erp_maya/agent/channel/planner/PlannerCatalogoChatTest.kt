@@ -209,6 +209,35 @@ class PlannerCatalogoChatTest {
     }
 
     @Test
+    fun `el estilo de Tino se elige en la consola y llega al widget`() {
+        assertEquals("classic", planner.config(llave, ORIGEN).tinoStyle)
+        admin.updatePlannerWidget(TENANT, canal, mapOf("tinoStyle" to "wood"))
+        assertEquals("wood", admin.view(TENANT).plannerWidgets.single().tinoStyle)
+        assertEquals("wood", planner.config(llave, ORIGEN).tinoStyle)
+        assertEquals(3, planner.config(llave, ORIGEN).compareMax, "lo demás se conserva")
+        // Uno nuevo tambien puede nacer con el.
+        erp.productos[P_COLONIAL] = ProductSummary(P_COLONIAL, "MV-P1", "Pérgola Corredor Colonial", q("950.00"), "m²")
+        val nuevo = admin.createPlannerWidget(TENANT, mapOf("name" to "Otro", "allowedOrigins" to listOf(ORIGEN),
+            "projectTypes" to listOf(mapOf("code" to "colonial", "label" to "Colonial", "productId" to P_COLONIAL)), "tinoStyle" to "wood"))
+        assertEquals("wood", nuevo.plannerWidgets.single { it.name == "Otro" }.tinoStyle)
+    }
+
+    @Test
+    fun `lo que piensa Tino mientras se espera se escribe en la consola y llega al widget`() {
+        assertTrue(planner.config(llave, ORIGEN).thinkPhrases.isEmpty(), "vacias: las de siempre del widget")
+        admin.updatePlannerWidget(TENANT, canal, mapOf(
+            "thinkPhrases" to listOf("Escogiendo la madera…"), "renderPhrases" to listOf("Lijando, con calma…", "Dando la última mano de barniz…")))
+        val vista = admin.view(TENANT).plannerWidgets.single()
+        assertEquals(listOf("Escogiendo la madera…"), vista.thinkPhrases)
+        assertEquals(listOf("Lijando, con calma…", "Dando la última mano de barniz…"), vista.renderPhrases)
+        // Otra edicion no las toca; vaciarlas vuelve a las de siempre.
+        admin.updatePlannerWidget(TENANT, canal, mapOf("tinoStyle" to "wood", "thinkPhrases" to emptyList<String>()))
+        val c = planner.config(llave, ORIGEN)
+        assertTrue(c.thinkPhrases.isEmpty())
+        assertEquals(vista.renderPhrases, c.renderPhrases)
+    }
+
+    @Test
     fun `comparar no elige ninguno y Tino sabe cuales esta viendo`() {
         val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, null))
         // Uno que ya no esta en el catalogo y uno repetido se descartan sin error.
@@ -223,6 +252,7 @@ class PlannerCatalogoChatTest {
         assertTrue(prompt.contains("Pérgola Corredor Colonial (p$P_COLONIAL): Corredor techado con vigas de madera."), prompt)
         assertTrue(prompt.contains("Pérgola Moderna (p$P_MODERNA)"), prompt)
         assertTrue(prompt.contains("Todavia no elige"), prompt)
+        assertFalse(prompt.contains("Elegir este"), "ese boton ya no existe: se elige tocando la miniatura")
 
         // Elige uno: sigue viendo los otros, pero ya no se le pide elegir. Vacia la lista: ya no compara.
         assertEquals("p$P_MODERNA", planner.actualizar(llave, ORIGEN, s.session, PlannerUpdateIn(projectType = "p$P_MODERNA")).projectType)
@@ -232,9 +262,33 @@ class PlannerCatalogoChatTest {
         val elegido = modelo.recibidos.first().messages.joinToString("\n") { it.content.orEmpty() }
         assertTrue(elegido.contains("Productos que aparto para comparar"), elegido)
         assertFalse(elegido.contains("Todavia no elige"), elegido)
+        // Cambiar de miniatura no le escribe a Tino: el prompt le dice que mande el elegido.
+        assertTrue(elegido.contains("tocando su miniatura, sin avisarte"), elegido)
+        assertTrue(elegido.contains("[Sobre: Pérgola Moderna] Me interesa: Pérgola Moderna"), "el mensaje queda con el producto que tenía elegido")
         planner.actualizar(llave, ORIGEN, s.session, PlannerUpdateIn(compare = emptyList()))
         chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Gracias"))
         assertFalse(modelo.recibidos[1].messages.joinToString("\n") { it.content.orEmpty() }.contains("Productos que aparto para comparar"))
+    }
+
+    @Test
+    fun `si Tino parte de la propuesta de otro producto, el cambio va al elegido y se le avisa`() {
+        erp.productos[P_COLONIAL] = ProductSummary(P_COLONIAL, "MV-P1", "Pérgola Corredor Colonial", q("950.00"), "m²")
+        erp.productos[P_DECK] = ProductSummary(P_DECK, "MV-D1", "Deck de Pino", q("700.00"), "m²")
+        val s = planner.crearSesion(llave, ORIGEN, ip, PlannerSessionIn(null, "p$P_COLONIAL"))
+        val medidas = "ancho=4; profundidad=3"
+        planner.crearOpcion(llave, ORIGEN, ip, s.session, PlannerOptionIn(params = mapOf("ancho" to q("4"), "profundidad" to q("3"))))
+        planner.actualizar(llave, ORIGEN, s.session, PlannerUpdateIn(projectType = "p$P_DECK"))
+        modelo.programar(
+            herramienta("planificador.opcion", "desde" to "A", "medidas" to medidas, "cambios" to "agregar luces"),
+            herramienta("planificador.render", "letra" to "A"),
+            texto("Listo, tu deck lleva luces."),
+        )
+        val r = chat.enviar(llave, ORIGEN, ip, s.session, PlannerMessageIn(id(), "Marqué 1 cosa en la imagen de Deck de Pino: 1) aquí quiero luces"))
+        assertEquals("p$P_DECK", r.state.projectType, "la pantalla sigue en el que tiene elegido")
+        assertEquals("B", r.state.activeOption)
+        val dichos = modelo.recibidos.last().messages.map { it.content.orEmpty() }
+        assertTrue(dichos.any { it.contains("\"letra\":\"B\"") && it.contains("Deck de Pino") && it.contains("La A es de otro producto") }, dichos.toString())
+        assertTrue(dichos.any { it.contains("es de otro producto, no del que tiene elegido") }, "el render de la otra no se gasta: $dichos")
     }
 
     @Test

@@ -135,6 +135,18 @@ class PlannerWidgetRulesTest {
     }
 
     @Test
+    fun `el estilo de Tino sale de la consola, el clasico si no lo dice`() {
+        val (nuevo, f) = PlannerWidgetRules.validar(valido, null)
+        assertTrue(f.isEmpty(), f.toString())
+        assertEquals("classic", nuevo!!.tinoStyle)
+        val (madera, f2) = PlannerWidgetRules.validar(mapOf("tinoStyle" to "wood"), nuevo)
+        assertTrue(f2.isEmpty(), f2.toString())
+        assertEquals("wood", madera!!.tinoStyle)
+        assertEquals("wood", PlannerWidgetRules.validar(mapOf("maxOptions" to 5), madera).first!!.tinoStyle, "se conserva si no viene")
+        assertNotNull(errores(mapOf("tinoStyle" to "metal"))["tinoStyle"])
+    }
+
+    @Test
     fun `el catalogo en el chat se enciende o apaga y sus palabras se limpian`() {
         val (nuevo, f) = PlannerWidgetRules.validar(valido, null)
         assertTrue(f.isEmpty(), f.toString())
@@ -159,5 +171,21 @@ class PlannerWidgetRulesTest {
         assertNotNull(errores(mapOf("catalogWords" to "opciones"))["catalogWords"])
         assertNotNull(errores(mapOf("catalogWords" to listOf("x".repeat(PlannerWidgetRules.LARGO_PALABRA + 1))))["catalogWords"])
         assertNotNull(errores(mapOf("catalogWords" to (1..PlannerWidgetRules.MAX_PALABRAS + 1).map { "palabra $it" }))["catalogWords"])
+    }
+
+    @Test
+    fun `los pensamientos de Tino se limpian y tienen que caber en su nubecita`() {
+        val (d, f) = PlannerWidgetRules.validar(valido + mapOf(
+            "thinkPhrases" to listOf("  Mmm,  déjame pensar… ", "MMM, DÉJAME PENSAR…", "", "Sacando el metro…")), null)
+        assertTrue(f.isEmpty(), f.toString())
+        assertEquals(listOf("Mmm, déjame pensar…", "Sacando el metro…"), d!!.thinkPhrases)
+        assertTrue(d.renderPhrases.isEmpty())
+        assertEquals(d.thinkPhrases, PlannerWidgetRules.validar(mapOf("maxOptions" to 5), d).first!!.thinkPhrases, "se conservan si no vienen")
+
+        for (campo in listOf("thinkPhrases", "renderPhrases")) {
+            assertNotNull(errores(mapOf(campo to "una sola"))[campo])
+            assertNotNull(errores(mapOf(campo to listOf("x".repeat(PlannerWidgetRules.LARGO_PENSAMIENTO + 1))))[campo])
+            assertNotNull(errores(mapOf(campo to (1..PlannerWidgetRules.MAX_PENSAMIENTOS + 1).map { "frase $it" }))[campo])
+        }
     }
 }

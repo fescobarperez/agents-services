@@ -71,10 +71,37 @@ class ImagenServiceTest {
         assertTrue(rgb > 0xF0F0F0, "esperaba blanco y salio %06x".format(rgb))
     }
 
+    @Test
+    fun `se puede dibujar sobre una foto WebP, como las que guarda el ERP`() {
+        // La mitad izquierda café y la derecha azul, tal como la codifica el navegador al subir la foto de un producto.
+        val webp = java.util.Base64.getDecoder().decode(WEBP_DEL_NAVEGADOR)
+        assertEquals(ImagenService.Formato.WEBP, ImagenService.formato(webp))
+        val lienzo = servicio.lienzo(webp)
+        assertEquals(48 to 32, lienzo.width to lienzo.height)
+        val izquierda = java.awt.Color(lienzo.getRGB(8, 16))
+        val derecha = java.awt.Color(lienzo.getRGB(40, 16))
+        assertTrue(izquierda.red > izquierda.blue + 40, "café: $izquierda")
+        assertTrue(derecha.blue > derecha.red + 60, "azul: $derecha")
+        // Al modelo va tal cual: los proveedores la aceptan.
+        assertSame(webp, servicio.preparar(webp).bytes)
+        assertEquals("image/webp", servicio.preparar(webp).mimeType)
+    }
+
     private fun png(w: Int, h: Int) = codificar(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png")
 
     private fun jpg(w: Int, h: Int) = codificar(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "jpg")
 
     private fun codificar(img: BufferedImage, formato: String): ByteArray =
         ByteArrayOutputStream().also { ImageIO.write(img, formato, it) }.toByteArray()
+
+    private companion object {
+        /** canvas.toBlob(…, 'image/webp', 0.8) de Chrome, 48 × 32: con su perfil de color (VP8X), como llega del ERP. */
+        const val WEBP_DEL_NAVEGADOR = "UklGRjYCAABXRUJQVlA4WAoAAAAgAAAALwAAHwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAA" +
+            "ACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0" +
+            "AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAA" +
+            "AAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAM" +
+            "ZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggSAAAABAEAJ0BKjAAIAA+bTCSRiQjIaEwGqgAgA2JQA7gvgH2AcQACgB0" +
+            "e+6AAP7lCv/+sNUEP/8fGXhfSH/IbagOO9u2GZOCZAgAAA=="
+    }
 }

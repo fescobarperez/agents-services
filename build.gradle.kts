@@ -44,6 +44,10 @@ dependencies {
     // y se toma su texto. La misma version que usa el ERP.
     implementation("org.apache.pdfbox:pdfbox:3.0.3")
 
+    // ImageIO no lee WebP por si solo, y asi guarda el ERP las fotos de los
+    // productos: con esto el visitante puede marcar con el lapiz sobre ellas.
+    runtimeOnly("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+
     implementation("org.jetbrains.kotlin:kotlin-reflect:${kotlinVersion}")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:${kotlinVersion}")
 

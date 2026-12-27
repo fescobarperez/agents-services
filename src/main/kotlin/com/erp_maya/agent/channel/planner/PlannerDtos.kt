@@ -25,6 +25,8 @@ data class PlannerUpdateIn(
     @Nullable val compare: List<String>? = null,
     /** true quita el producto elegido: las propuestas quedan, pero ninguna activa. */
     @Nullable val clearProject: Boolean? = null,
+    /** true vuelve a la foto original del producto elegido: con sus medidas, sin los cambios que le habia pedido. */
+    @Nullable val original: Boolean? = null,
 )
 
 /** La foto del espacio, en base64 (JSON como text/plain: sin preflight de CORS). */
@@ -36,7 +38,8 @@ data class PlannerPhotoIn(
 
 /**
  * Las marcas que dibujo sobre una imagen: `image` es la que tiene en pantalla
- * (la direccion del render o de la foto, o su id). Sin marcas, se quitan.
+ * (la direccion del render, de la foto de su espacio o de la del catalogo).
+ * Sin marcas, se quitan.
  */
 @Serdeable
 data class PlannerMarksIn(
@@ -44,11 +47,15 @@ data class PlannerMarksIn(
     @Nullable val marks: List<PlannerMarkIn>? = null,
 )
 
-/** Un trazo (puntos x,y de 0 a 1 sobre la imagen) y lo que cambiaria ahi. */
+/**
+ * Un trazo (puntos x,y de 0 a 1 sobre la imagen) y lo que cambiaria ahi.
+ * `more`: los demas trazos de la misma marca, si el cambio va en varios lugares.
+ */
 @Serdeable
 data class PlannerMarkIn(
     @Nullable val points: List<List<Double>>? = null,
     @Nullable val comment: String? = null,
+    @Nullable val more: List<List<List<Double>>>? = null,
 )
 
 /**
@@ -112,6 +119,11 @@ data class PlannerConfigView(
     val catalogWords: List<String> = emptyList(),
     /** Cuantos productos puede apartar del catalogo para compararlos (1 = elige uno directo). */
     val compareMax: Int = COMPARAR_DEFECTO,
+    /** Como se ve Tino: classic (blanco, con el color del planificador) o wood (madera). */
+    val tinoStyle: String = TINO_CLASICO,
+    /** Lo que Tino va pensando mientras responde y mientras prepara el render. Vacías: las del widget, en su idioma. */
+    val thinkPhrases: List<String> = emptyList(),
+    val renderPhrases: List<String> = emptyList(),
 )
 
 /**
@@ -147,6 +159,11 @@ data class PlannerPhotoView(val url: String, val name: String?)
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
 data class PlannerRenderView(val status: String, val url: String?)
+
+/** La imagen que se ve mientras la propuesta activa no tiene su render, y de la que parte: el de la propuesta `letter`. */
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
+data class PlannerPreviousView(val letter: String, val url: String)
 
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -231,9 +248,9 @@ data class PlannerStateView(
 )
 
 /**
- * Marcas vigentes: sobre que imagen (la misma direccion que su render o su
- * foto), de que propuesta (null = la foto) y si el render de la propuesta
- * activa las aplica.
+ * Marcas vigentes: sobre que imagen (la misma direccion que su render, la foto
+ * de su espacio o la del catalogo), de que propuesta (null = una foto) y si el
+ * render de la propuesta activa las aplica.
  */
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -241,7 +258,7 @@ data class PlannerMarksView(val image: String, val letter: String?, val forActiv
 
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
-data class PlannerMarkView(val n: Int, val comment: String, val zone: String, val points: List<List<Double>>)
+data class PlannerMarkView(val n: Int, val comment: String, val zone: String, val points: List<List<Double>>, val more: List<List<List<Double>>>)
 
 @Serdeable
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -271,6 +288,8 @@ data class PlannerOptionView(
     val alternatives: List<PlannerAlternativeView> = emptyList(),
     /** null = aun no se pidio. */
     val render: PlannerRenderView? = null,
+    /** Solo en la activa y mientras no tenga su render: su ultima imagen. null = parte de una foto o desde cero. */
+    val previous: PlannerPreviousView? = null,
     val createdAt: String,
 )
 

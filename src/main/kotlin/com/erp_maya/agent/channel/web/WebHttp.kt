@@ -5,6 +5,7 @@ import io.micronaut.http.HttpResponse
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.MutableHttpResponse
 import org.slf4j.Logger
+import java.security.MessageDigest
 
 /**
  * Lo comun de las entradas publicas del navegador (chat web y planificador):
@@ -57,6 +58,30 @@ object WebHttp {
             request.headers.get("X-Forwarded-For")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         return request.remoteAddress.address?.hostAddress ?: "desconocida"
+    }
+}
+
+/**
+ * El script de un widget: un archivo del jar que se lee una vez al arrancar
+ * (reiniciar tras cambiarlo). El navegador lo guarda, pero en cada carga
+ * pregunta si cambio (`no-cache` y la huella del contenido): si es el mismo,
+ * 304 sin volver a bajarlo; tras un despliegue, la version nueva sale ya, no
+ * cuando venza la copia guardada.
+ */
+class WebScript(ruta: String) {
+    private val bytes: ByteArray = WebScript::class.java.getResourceAsStream(ruta)?.use { it.readBytes() } ?: ByteArray(0)
+
+    // Debil (W/): un proxy que comprime la respuesta no la cambia ni la quita.
+    private val huella = "\"" + MessageDigest.getInstance("SHA-256").digest(bytes).take(12).joinToString("") { "%02x".format(it) } + "\""
+
+    /** `siNoEs`: el `If-None-Match` del navegador, con la huella de la copia que guarda (o varias). */
+    fun responder(siNoEs: String?): HttpResponse<ByteArray> {
+        val laTiene = siNoEs?.split(',')?.any { it.trim().removePrefix("W/") == huella } == true
+        val r = if (laTiene) HttpResponse.notModified<ByteArray>()
+        else HttpResponse.ok(bytes).contentType("application/javascript; charset=utf-8")
+        return r.header("Cache-Control", "no-cache")
+            .header("ETag", "W/$huella")
+            .header("Access-Control-Allow-Origin", "*")
     }
 }
 

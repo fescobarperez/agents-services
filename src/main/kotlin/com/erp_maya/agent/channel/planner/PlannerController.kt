@@ -3,6 +3,7 @@ package com.erp_maya.agent.channel.planner
 import com.erp_maya.agent.channel.web.WebError
 import com.erp_maya.agent.channel.web.WebException
 import com.erp_maya.agent.channel.web.WebHttp
+import com.erp_maya.agent.channel.web.WebScript
 import io.micronaut.context.annotation.Value
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.http.HttpRequest
@@ -45,16 +46,10 @@ open class PlannerController(
     @param:Value("\${web.trust-forwarded:true}") private val confiarProxy: Boolean,
 ) {
 
-    /** El script se lee una vez al arrancar: es un archivo del jar (reiniciar tras cambiarlo). */
-    private val script: ByteArray =
-        PlannerController::class.java.getResourceAsStream("/web/planner.js")?.use { it.readBytes() } ?: ByteArray(0)
+    private val script = WebScript("/web/planner.js")
 
     @Get("/embed.js")
-    open fun embed(): HttpResponse<ByteArray> =
-        HttpResponse.ok(script)
-            .contentType("application/javascript; charset=utf-8")
-            .header("Cache-Control", "public, max-age=3600")
-            .header("Access-Control-Allow-Origin", "*")
+    open fun embed(@Header("If-None-Match") siNoEs: String?): HttpResponse<ByteArray> = script.responder(siNoEs)
 
     /** Un mensaje del visitante: responde el agente del planificador (puede crear opciones). */
     @Post("/{key}/sessions/{sid}/messages", consumes = [MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON], produces = [MediaType.APPLICATION_JSON])

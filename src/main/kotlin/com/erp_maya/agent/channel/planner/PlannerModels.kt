@@ -18,10 +18,16 @@ data class ProjectType(
     val productId: Long,
     @Nullable val unit: String? = null,
     @Nullable val description: String? = null,
+    /** Version de su foto en el catalogo; null = sin foto (o un tipo fijo, que no la muestra). */
+    @Nullable val imageVersion: Long? = null,
 )
 
 /** Cuantos productos se pueden comparar si la empresa no dice otra cosa. */
 const val COMPARAR_DEFECTO = 3
+
+/** Acabados de Tino en el planificador: blanco con el color de la empresa, o madera de nogal. */
+const val TINO_CLASICO = "classic"
+val TINO_ESTILOS = setOf(TINO_CLASICO, "wood")
 
 /** Un planificador visto desde la entrada publica. Todo lo de negocio viene de la consola. */
 data class PlannerWidget(
@@ -55,6 +61,11 @@ data class PlannerWidget(
     val catalogWords: List<String> = emptyList(),
     /** Cuantos productos del catalogo puede apartar para compararlos antes de elegir uno (1 = sin comparar). */
     val compareMax: Int = COMPARAR_DEFECTO,
+    /** Acabado de Tino ([TINO_ESTILOS]). */
+    val tinoStyle: String = TINO_CLASICO,
+    /** Lo que Tino va pensando mientras responde y mientras prepara el render. Vacías: las del widget, en su idioma. */
+    val thinkPhrases: List<String> = emptyList(),
+    val renderPhrases: List<String> = emptyList(),
 )
 
 /**
@@ -132,6 +143,8 @@ data class PlannerSessionRow(
     val marks: PlannerMarks? = null,
     /** Los productos que esta comparando (codigos), en el orden en que los ve. El elegido es solo [projectType]. */
     val comparing: List<String> = emptyList(),
+    /** La propuesta que tenia en pantalla cuando volvio a la foto original del producto: la que Tino le regresa si la pide. */
+    val beforeOriginal: String? = null,
 )
 
 data class PlannerOptionRow(
