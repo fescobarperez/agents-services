@@ -228,6 +228,7 @@ class InsumoToolsTest {
         assertTrue(!InsumoRules.coincide(null, "x"))
         assertEquals("2026-12-01", InsumoRules.fecha("2026-12-01T15:00:00Z"))
         assertEquals("traslado", InsumoRules.tipoMovimiento("transfer"))
+        assertEquals("devuelto de un proyecto", InsumoRules.tipoMovimiento("project_return"))
         assertEquals("otro_tipo", InsumoRules.tipoMovimiento("otro_tipo"))
     }
 

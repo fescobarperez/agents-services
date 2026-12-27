@@ -227,6 +227,7 @@ object InsumoRules {
         "sale_void" to "anulacion de venta",
         "return" to "devolucion",
         "project_consumption" to "consumo en proyecto",
+        "project_return" to "devuelto de un proyecto",
         "expiry_writeoff" to "baja por vencimiento",
         "relocation" to "reacomodo entre bodega y consultorio",
         "clinical_consumption" to "uso en cita",
