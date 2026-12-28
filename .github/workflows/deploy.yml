@@ -1,13 +1,17 @@
 # Despliegue a producción — SOLO manual.
 #
-# Despliega únicamente el agente (agents-services): el servidor trae solo este repo y
-# reconstruye solo su contenedor. El backend se publica desde
-# stack-line-services.
+# Despliega únicamente el agente (agents-services). El jar se compila aquí, en
+# GitHub, y al servidor solo se le manda ya listo: con 2 GB de memoria y los
+# demás servicios corriendo, compilar Kotlin allá tardaba de 16 a 50 minutos.
+# El backend se publica desde stack-line-services.
 
 name: Deploy
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 # El grupo evita dos despliegues de ESTE repositorio a la vez (en GitHub el
 # grupo es por repositorio). Entre repositorios los ordena el servidor:
@@ -22,11 +26,35 @@ jobs:
     # Permite exigir aprobación antes de correr:
     # Settings → Environments → produccion → Required reviewers.
     environment: produccion
-    # Compilar Kotlin en la instancia tarda más que el backend, y puede tocar
-    # esperar a que termine el despliegue de otro repositorio.
+    # El trabajo son pocos minutos; el resto es margen para esperar a que
+    # termine el despliegue de otro repositorio (hasta 40 min).
     timeout-minutes: 50
 
     steps:
+      # Siempre lo último de main, también con «Re-run»: sin esto, repetir un
+      # despliegue viejo volvería a publicar el código de aquel día.
+      - name: Traer el código
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Preparar JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Compilar
+        id: compilar
+        run: |
+          ./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process shadowJar
+          mv build/libs/*-all.jar app.jar
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git log -1 --format='Compilado: %h %s'
+
+      # Después de compilar, para que la clave no esté en disco mientras corren
+      # Gradle y sus plugins.
       - name: Preparar la clave SSH
         run: |
           mkdir -p ~/.ssh
@@ -36,53 +64,29 @@ jobs:
           # suplantarlo y recibir la clave.
           echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
-      # El build de Kotlin tarda varios minutos. Si se corre dentro de la
-      # sesión SSH, un corte de la conexión ("client_loop: send disconnect:
-      # Broken pipe") hace fallar el job aunque el servidor siga trabajando.
-      # Por eso deploy.sh se lanza desacoplado (nohup) y aquí solo se va
-      # leyendo su log hasta que deja el código de salida en un archivo.
+      # El script sale de origin/main, como en los otros repositorios. Si aún no
+      # supiera usar AGENTS_JAR, compilaría en el servidor como antes.
       - name: Desplegar
         env:
           DESTINO: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+          COMMIT: ${{ steps.compilar.outputs.commit }}
+          JAR: stackline/agents-${{ github.run_id }}-${{ github.run_attempt }}.jar
         run: |
-          remoto() {
-            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=20 \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$DESTINO" "$@"
-          }
-          LOG='~/stackline/deploy-agents.log'
-          FIN='~/stackline/deploy-agents.exit'
+          opciones=(-i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=20
+                    -o ServerAliveInterval=30 -o ServerAliveCountMax=10)
+          scp -q "${opciones[@]}" app.jar "$DESTINO:$JAR"
+          ssh "${opciones[@]}" "$DESTINO" \
+              "set -o pipefail; git -C ~/stackline/stack-line-services fetch -q origin main && git -C ~/stackline/stack-line-services show origin/main:deploy/deploy.sh | AGENTS_JAR=\$HOME/$JAR AGENTS_COMMIT=$COMMIT bash -s -- agents"
 
-          SCRIPT='~/stackline/deploy-agents.sh'
-
-          # El script sale de origin/main (como en los otros repositorios), no de
-          # la copia del servidor: deploy.sh actualiza ese repositorio mientras corre.
-          remoto "rm -f $FIN; git -C ~/stackline/stack-line-services fetch -q origin main && git -C ~/stackline/stack-line-services show origin/main:deploy/deploy.sh > $SCRIPT && nohup bash -c \"bash $SCRIPT agents; echo \\\$? > $FIN\" > $LOG 2>&1 < /dev/null &"
-
-          leidas=0
-          for _ in $(seq 1 185); do   # ~46 min, dentro del timeout del job
-            sleep 15
-            if ! salida=$(remoto "tail -n +$((leidas + 1)) $LOG; echo '@@FIN@@'; cat $FIN 2>/dev/null || true"); then
-              echo "  (sin conexión con el servidor; se reintenta)"
-              continue
-            fi
-            log="${salida%@@FIN@@*}"
-            codigo=$(printf '%s' "${salida##*@@FIN@@}" | tr -d '[:space:]')
-            if [ -n "$codigo" ]; then
-              printf '%s\n' "$log"
-              exit "$codigo"
-            fi
-            # Solo líneas completas: la última puede estar a medio escribir.
-            case "$log" in
-              *$'\n') ;;
-              *$'\n'*) log="${log%$'\n'*}"$'\n' ;;
-              *) log='' ;;
-            esac
-            printf '%s' "$log"
-            leidas=$((leidas + $(printf '%s' "$log" | wc -l)))
-          done
-          echo "El despliegue no terminó a tiempo; revisa $LOG en el servidor."
-          exit 1
-
+      # deploy.sh ya borra el jar; esto cubre que se haya cortado antes.
       - name: Limpiar
         if: always()
-        run: rm -f ~/.ssh/deploy_key
+        env:
+          DESTINO: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+          JAR: stackline/agents-${{ github.run_id }}-${{ github.run_attempt }}.jar
+        run: |
+          if [ -f ~/.ssh/deploy_key ]; then
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=20 \
+                "$DESTINO" "rm -f -- $JAR" || true
+          fi
+          rm -f ~/.ssh/deploy_key

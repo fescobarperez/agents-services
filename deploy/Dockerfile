@@ -1,11 +1,18 @@
 # syntax=docker/dockerfile:1
+# De dónde sale el jar:
+#   listo     ya compilado por GitHub, en deploy/app.jar (el despliegue normal)
+#   compilar  se compila aquí; más lento, para un primer arranque o una
+#             recuperación a mano. Es lo que pasa si no se indica nada.
+# Docker solo construye la etapa elegida.
+ARG ORIGEN=compilar
+
 # ── Compilación ───────────────────────────────────────────────────────
 # Mismo esquema que stack-line-services: dependencias en una capa aparte del
 # código, para que cambiar una clase no vuelva a bajar todo Maven Central.
 #
 # En deploy/ y no en la raíz: el plugin de Micronaut, si encuentra un
 # Dockerfile en la raíz, cambia su tarea `dockerfile` y rompe el build.
-FROM eclipse-temurin:25-jdk AS build
+FROM eclipse-temurin:25-jdk AS compilar
 WORKDIR /src
 
 # gradle.properties pide 4 GB para Gradle, pensado para la máquina de
@@ -28,7 +35,13 @@ RUN --mount=type=cache,id=gradle-agents,target=/root/.gradle \
 
 COPY src src
 RUN --mount=type=cache,id=gradle-agents,target=/root/.gradle \
-    ./gradlew $GRADLE_FLAGS shadowJar --quiet
+    ./gradlew $GRADLE_FLAGS shadowJar --quiet && mv build/libs/*-all.jar /app.jar
+
+# ── Ya compilado ──────────────────────────────────────────────────────
+FROM scratch AS listo
+COPY deploy/app.jar /app.jar
+
+FROM ${ORIGEN} AS jar
 
 # ── Ejecución ─────────────────────────────────────────────────────────
 FROM eclipse-temurin:25-jre
@@ -38,7 +51,7 @@ WORKDIR /app
 RUN useradd --system --uid 10002 agents
 USER agents
 
-COPY --from=build --chown=agents /src/build/libs/*-all.jar app.jar
+COPY --from=jar --chown=agents /app.jar app.jar
 
 # Solo lo alcanzan el backend y Caddy por la red interna de Docker; no se
 # publica a internet.

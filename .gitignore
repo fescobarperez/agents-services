@@ -19,3 +19,6 @@ out/
 .env
 .env.*
 !.env.example
+
+# El jar que deja el despliegue mientras arma la imagen
+/deploy/app.jar
