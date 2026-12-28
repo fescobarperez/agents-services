@@ -27,6 +27,8 @@ enum class Dato(val ruta: String? = null) {
     ID,
     /** Dinero, mayor que cero: lo mide el tope. */
     MONTO,
+    /** Lo mismo en la moneda de una cuenta bancaria que no es en quetzales: no lo mide el tope. */
+    DIVISA,
     /** Unidades; puede ser negativa (un ajuste que resta). */
     CANTIDAD,
     TEXTO,
@@ -52,7 +54,7 @@ data class CampoEscritura(
     fun parametro(): ToolParameter = ToolParameter(
         nombre,
         when (dato) {
-            Dato.MONTO, Dato.CANTIDAD -> "number"
+            Dato.MONTO, Dato.DIVISA, Dato.CANTIDAD -> "number"
             Dato.TEXTO, Dato.FECHA -> "string"
             Dato.LINEAS -> "array"
             else -> "integer"
@@ -149,7 +151,7 @@ data class Escritura(
         monto?.let { limpios[it] as? BigDecimal } ?: BigDecimal.ZERO
 
     private fun normalizar(c: CampoEscritura, v: Any): Any = when (c.dato) {
-        Dato.MONTO -> decimal(v).also { require(it.signum() > 0) { "debe ser mayor que cero" } }
+        Dato.MONTO, Dato.DIVISA -> decimal(v).also { require(it.signum() > 0) { "debe ser mayor que cero" } }
         Dato.CANTIDAD -> decimal(v).also { require(it.signum() != 0) { "no puede ser cero" } }
         Dato.TEXTO -> v.toString().trim().let { t ->
             if (c.opciones.isEmpty()) {
@@ -204,8 +206,10 @@ data class Escritura(
         private fun sinTildes(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}"), "")
 
-        fun quetzales(v: BigDecimal): String =
-            "Q " + DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US)).format(v)
+        fun quetzales(v: BigDecimal): String = "Q " + dinero(v)
+
+        fun dinero(v: BigDecimal): String =
+            DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US)).format(v)
 
         fun cantidad(v: BigDecimal): String =
             DecimalFormat("#,##0.###", DecimalFormatSymbols(Locale.US)).format(v)
@@ -252,6 +256,11 @@ object Escrituras {
                     "Id de la cuenta bancaria a la que entro el dinero (de bancos.cuentas); obligatoria con transferencia o deposito.",
                     "Cuenta", "bankAccountId",
                 ),
+                CampoEscritura(
+                    "monto_en_cuenta", Dato.DIVISA, false,
+                    "Solo si la cuenta bancaria no esta en quetzales: cuanto entro en la moneda de esa cuenta. Preguntalo; no lo calcules.",
+                    "En la moneda de la cuenta", "bankAmount",
+                ),
                 CampoEscritura("venta_id", Dato.VENTA, false, "Id de la venta o factura que abona, si aplica (de ventas.listar).", "Factura", "saleId"),
                 referencia(),
                 notas(),
@@ -282,6 +291,11 @@ object Escrituras {
                     "cuenta_bancaria_id", Dato.CUENTA_BANCARIA, false,
                     "Id de la cuenta bancaria de la que salio el dinero (de bancos.cuentas); obligatoria con transferencia, deposito o cheque.",
                     "Cuenta", "bankAccountId",
+                ),
+                CampoEscritura(
+                    "monto_en_cuenta", Dato.DIVISA, false,
+                    "Solo si la cuenta bancaria no esta en quetzales: cuanto salio en la moneda de esa cuenta. Preguntalo; no lo calcules.",
+                    "En la moneda de la cuenta", "bankAmount",
                 ),
                 CampoEscritura(
                     "factura_compra_id", Dato.ID, false, "Id de la factura de compra que paga, si aplica (de compras.facturas).",

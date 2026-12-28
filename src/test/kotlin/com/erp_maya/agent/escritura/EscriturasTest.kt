@@ -123,6 +123,18 @@ class EscriturasTest {
     }
 
     @Test
+    fun `con una cuenta en otra moneda viaja tambien lo que se movio en ella`() {
+        for ((nombre, quien) in mapOf("cxc.registrar_cobro" to "cliente_id", "cxp.registrar_pago" to "proveedor_id")) {
+            val e = Escrituras.porNombre[nombre]!!
+            val a = e.limpiar(
+                ToolCall(nombre, mapOf(quien to 2, "monto" to 780, "metodo" to "transferencia", "cuenta_bancaria_id" to 3, "monto_en_cuenta" to "100.50")),
+            )
+            assertEquals(BigDecimal("100.5"), e.cuerpo(a)["bankAmount"])
+            assertEquals(BigDecimal("780"), e.total(a), "el tope mide los quetzales")
+        }
+    }
+
+    @Test
     fun `el tipo de ajuste viaja al ERP para la partida`() {
         val ajuste = Escrituras.porNombre["inventario.ajustar"]!!
         val base = mapOf("producto_id" to 1, "sucursal_id" to 1, "cantidad" to 5, "motivo" to "arranque")

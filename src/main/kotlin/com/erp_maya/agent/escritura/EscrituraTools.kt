@@ -512,6 +512,7 @@ open class EscrituraTools(
                     lineas += Fila(nombre(tenantId, conversationId, Dato.PRODUCTO, prod), Escritura.cantidad(m[Escritura.CANTIDAD] as BigDecimal))
                 }
                 Dato.MONTO -> campos += Fila(c.etiqueta, Escritura.quetzales(v as BigDecimal))
+                Dato.DIVISA -> campos += Fila(c.etiqueta, Escritura.dinero(v as BigDecimal))
                 Dato.CANTIDAD -> campos += Fila(
                     c.etiqueta,
                     (v as BigDecimal).let { (if (it.signum() > 0) "+" else "") + Escritura.cantidad(it) },
