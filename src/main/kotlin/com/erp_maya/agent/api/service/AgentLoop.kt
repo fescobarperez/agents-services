@@ -470,8 +470,9 @@ open class AgentLoop(
                 )
                 "cotizacion.cantidad" -> cotizaciones.editarLinea(
                     contexto, conversationId, actual,
-                    call.longArg("lineId") ?: throw IllegalArgumentException("Falta lineId"),
+                    call.longArg("lineId"),
                     call.decimalArg("quantity") ?: throw IllegalArgumentException("Falta quantity"),
+                    productId = call.longArg("productId"),
                 )
                 else -> throw IllegalArgumentException("La herramienta '${call.name}' no existe")
             }
@@ -571,7 +572,7 @@ open class AgentLoop(
          */
         @Suppress("UNCHECKED_CAST")
         fun sinPreciosDeLinea(datos: Map<String, Any?>): Map<String, Any?> {
-            val lineas = datos["lineas"] as? List<Map<String, Any?>> ?: return datos
+            val lineas = datos["lineas"] as? List<Map<String, Any?>> ?: return datos - QuoteDraftService.EN_ESPERA
             return datos + mapOf(
                 "lineas" to lineas.map { it - setOf("precio_unitario", "total_linea") },
                 "importante" to "Da al cliente solo el total de la cotización, como estimado que confirma un asesor. " +

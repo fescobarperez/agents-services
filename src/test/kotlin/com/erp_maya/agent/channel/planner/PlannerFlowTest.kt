@@ -169,7 +169,7 @@ class PlannerFlowTest {
         val s = nuevaSesion(tipo = "deck")
         val r = opcion(s.session, PlannerOptionIn(params = mapOf("ancho" to q("5"), "profundidad" to q("4")), quantity = q("2")))
         val linea = erp.lotes.single().single().lines.single()
-        assertEquals(q("25000.00"), linea.lineTotal)
+        assertNull(linea.lineTotal, "el precio lo pone el ERP")
         assertEquals(0, q("20").compareTo(linea.quantity))
         assertEquals(q("5"), linea.width)
         assertEquals(q("25000.00"), r.state.options.single().total)

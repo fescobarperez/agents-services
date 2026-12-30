@@ -17,6 +17,7 @@ import com.erp_maya.agent.erp.domain.QuoteLineWrite
 import com.erp_maya.agent.erp.domain.ChangeRequestWrite
 import com.erp_maya.agent.playbook.domain.Playbook
 import com.erp_maya.agent.prompt.domain.DraftLine
+import com.erp_maya.agent.channel.web.WebCarts
 import com.erp_maya.agent.prompt.domain.QuoteDraft
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
@@ -47,6 +48,10 @@ data class DraftStep(
  *
  * Los montos y el impuesto los calcula SIEMPRE el ERP: el panel pinta lo que
  * devolvio el PUT/POST, nunca una suma hecha aqui.
+ *
+ * Tampoco el precio: una linea nueva, o una a la que le cambia la cantidad, va
+ * SIN precio y el ERP le pone el de ese cliente (su lista y su volumen), el
+ * mismo que pagaria en la caja. El del catalogo es solo el publico.
  */
 @Singleton
 open class QuoteDraftService(private val erp: ErpClient) {
@@ -91,13 +96,10 @@ open class QuoteDraftService(private val erp: ErpClient) {
 
         // Sin cliente: la linea espera y se pide el cliente.
         if (borrador.customerId == null) {
-            val pendientes = sumar(borrador.pendientes, producto, cantidad, pedida)
-            val nuevo = borrador.copy(pendientes = pendientes)
-            return DraftStep(
-                borrador = nuevo,
+            return enEspera(
+                contexto, conversationId, borrador.copy(pendientes = sumar(borrador.pendientes, producto, cantidad, pedida)),
                 // Sin pregunta: cuando pedir los datos del cliente lo decide el estilo del playbook.
-                mensaje = "Anotado ${cantidad.stripTrailingZeros().toPlainString()} × ${producto.name}, en espera hasta registrar al cliente.",
-                datos = mapOf("estado" to "falta_cliente", "lineas_en_espera" to pendientes.size),
+                "Anotado ${cantidad.stripTrailingZeros().toPlainString()} × ${producto.name}, en espera hasta registrar al cliente.",
             )
         }
 
@@ -205,14 +207,25 @@ open class QuoteDraftService(private val erp: ErpClient) {
         contexto: ExecutionContext,
         conversationId: Long,
         actual: QuoteDraft?,
-        lineId: Long,
+        lineaPedida: Long?,
         cantidad: BigDecimal,
+        /** Una linea en espera aun no tiene id en el ERP: la identifica su producto. */
+        productId: Long? = null,
     ): DraftStep {
         val borrador = actual ?: throw ErpException("No hay cotización en curso")
-        val quoteId = borrador.quoteId ?: throw ErpException("La cotización aún no se ha creado")
+        val quoteId = borrador.quoteId ?: return editarEnEspera(contexto, conversationId, borrador, productId, cantidad)
         val vigente = erp.getQuote(contexto.tenantId, conversationId, quoteId)
             ?: throw ErpException("La cotización ${borrador.quoteNumber} ya no existe en el ERP")
-        val linea = vigente.items.firstOrNull { it.id == lineId } ?: throw ErpException("La línea $lineId no es de esta cotización")
+        val linea = if (lineaPedida != null) {
+            vigente.items.firstOrNull { it.id == lineaPedida } ?: throw ErpException("La línea $lineaPedida no es de esta cotización")
+        } else {
+            val delProducto = vigente.items.filter { productId != null && it.productId == productId }
+            delProducto.singleOrNull() ?: throw ErpException(
+                if (delProducto.isEmpty()) "Ese producto no está en la cotización ${borrador.quoteNumber}"
+                else "Ese producto está en varias líneas: indica lineId (${delProducto.joinToString { "${it.id}: ${it.dimensions?.texto(it.dimensionUnit) ?: "medida estándar"}" }})",
+            )
+        }
+        val lineId = linea.id
         // Linea de plantilla: se recalcula en el ERP para que su materia prima siga a la cantidad.
         if (linea.templateId != null && cantidad.signum() > 0) {
             val cfg = configPlantilla(linea.templateConfig)
@@ -225,11 +238,71 @@ open class QuoteDraftService(private val erp: ErpClient) {
 
         val lineas = vigente.items.mapNotNull { i ->
             val q = if (i.id == lineId) cantidad else i.quantity
-            if (q.signum() <= 0) null else conservar(i.id, i.description ?: i.productName, q, i.unitPrice, i.discount)
+            val precio = if (q.compareTo(i.quantity) == 0) i.unitPrice else null
+            if (q.signum() <= 0) null else conservar(i.id, i.description ?: i.productName, q, precio, i.discount)
         }
         if (lineas.isEmpty()) throw ErpException("La cotización debe conservar al menos una línea")
         val cotizacion = erp.updateQuoteLines(contexto.tenantId, conversationId, vigente, lineas)
         return listo(borrador, cotizacion, "Actualicé la cotización ${cotizacion.docNumber}.")
+    }
+
+    private fun editarEnEspera(
+        contexto: ExecutionContext,
+        conversationId: Long,
+        borrador: QuoteDraft,
+        productId: Long?,
+        cantidad: BigDecimal,
+    ): DraftStep {
+        if (borrador.pendientes.isEmpty()) throw ErpException("La cotización aún no se ha creado y no hay productos en espera")
+        val delProducto = borrador.pendientes.filter { it.productId == productId }
+        val linea = delProducto.singleOrNull() ?: throw ErpException(
+            if (delProducto.isEmpty()) "Indica el productId de una línea en espera: " +
+                borrador.pendientes.joinToString { "${it.productId} (${it.name})" }
+            else "${delProducto.first().name} está en espera en varias medidas: primero registra al cliente y luego cambia esa línea",
+        )
+        val quitar = cantidad.signum() <= 0
+        val pendientes = borrador.pendientes.mapNotNull {
+            if (it !== linea) it else if (quitar) null else it.copy(quantity = cantidad)
+        }
+        return enEspera(
+            contexto, conversationId, borrador.copy(pendientes = pendientes),
+            if (quitar) "Quité ${linea.name}." else "Ahora son ${PanelCards.cantidad(cantidad)} × ${linea.name}, en espera hasta registrar al cliente.",
+        )
+    }
+
+    /**
+     * Lo que espera por un cliente, con el precio que da el ERP para ESA cantidad
+     * (volumen y cargos de la empresa): el mismo que muestra el carrito. Si el ERP
+     * no lo da, la linea va sin precio; el resto sigue igual.
+     */
+    private fun enEspera(contexto: ExecutionContext, conversationId: Long, borrador: QuoteDraft, mensaje: String): DraftStep {
+        val pedidas = WebCarts.lineasPrevia(borrador)
+        val previa = if (pedidas.isEmpty()) null else try {
+            erp.previewClientPrices(contexto.tenantId, conversationId, pedidas)
+        } catch (e: ErpException) {
+            log.warn("sin precios para las lineas en espera: {}", e.message)
+            null
+        }
+        val precios = previa?.lines.orEmpty().filterNot { it.review }.associateBy { it.key }
+        return DraftStep(
+            borrador = borrador,
+            mensaje = mensaje,
+            datos = mapOf(
+                "estado" to "falta_cliente",
+                "lineas_en_espera" to borrador.pendientes.size,
+                "precios_incluyen_iva" to previa?.pricesIncludeTax?.takeIf { it },
+                EN_ESPERA to borrador.pendientes.mapIndexed { k, l ->
+                    val precio = precios[WebCarts.clave(k)]
+                    mapOf(
+                        "productId" to l.productId,
+                        "producto" to l.name,
+                        "cantidad" to PanelCards.cantidad(l.quantity),
+                        "precio_unitario" to precio?.unitPrice?.let(PanelCards::monto),
+                        "total_linea" to precio?.lineTotal?.let(PanelCards::monto),
+                    )
+                },
+            ),
+        )
     }
 
     // ── plantillas de calculo ───────────────────────────────────────────────
@@ -742,7 +815,7 @@ open class QuoteDraftService(private val erp: ErpClient) {
         val cotizacion = erp.createProspectQuote(
             contexto.tenantId, conversationId, completo,
             lineas.map {
-                QuoteLineWrite(productId = it.productId, quantity = it.quantity, unitPrice = it.unitPrice, uom = it.unit, dimensions = it.dimensions)
+                QuoteLineWrite(productId = it.productId, quantity = it.quantity, uom = it.unit, dimensions = it.dimensions)
             },
             channel = contexto.channel.kind,
             conversationRef = conversationRef,
@@ -761,12 +834,15 @@ open class QuoteDraftService(private val erp: ErpClient) {
             it.productId == producto.id && (medida?.igualA(it.dimensions) ?: (it.dimensions == null || !it.customSize))
         }
         val actuales = vigente.items.map { i ->
-            val q = if (i.id == existente?.id) i.quantity + cantidad else i.quantity
-            conservar(i.id, i.description ?: i.productName, q, i.unitPrice, i.discount)
+            val suma = i.id == existente?.id
+            conservar(
+                i.id, i.description ?: i.productName, if (suma) i.quantity + cantidad else i.quantity,
+                if (suma) null else i.unitPrice, i.discount,
+            )
         }
         return if (existente != null) actuales
         else actuales + QuoteLineWrite(
-            productId = producto.id, quantity = cantidad, unitPrice = producto.unitPrice, uom = producto.unit, dimensions = pedida,
+            productId = producto.id, quantity = cantidad, uom = producto.unit, dimensions = pedida,
         )
     }
 
@@ -881,17 +957,20 @@ open class QuoteDraftService(private val erp: ErpClient) {
             "importante" to if (global) {
                 "Esta cotización es a precio global: da solo el total del proyecto. No menciones precios por línea " +
                     "ni cómo se calcula (materiales, mano de obra, porcentajes)."
-            } else "Estos son los datos reales del ERP. Repite lineas, cantidades y montos tal cual; no recalcules.",
+            } else "Estos son los datos reales del ERP. Repite lineas, cantidades y montos tal cual; no recalcules." +
+                if (q.pricesIncludeTax) " Los precios ya incluyen IVA: las lineas suman el total, no el subtotal." else "",
         )
     }
 
-    private companion object {
+    companion object {
         private val log = LoggerFactory.getLogger(QuoteDraftService::class.java)
-        const val ESTADO_ABIERTA = "abierta"
-        const val ESTADO_PROSPECTO = "prospecto"
-        val ESTADOS_FINALES = setOf("aprobada", "rechazada", "cancelada", "anulada", "vencida", "convertida", "abandonada")
-        const val ENCABEZADO_NOTAS = "Datos del cliente (asistente):"
+        /** Dato de la herramienta con las lineas en espera y su precio; se omite cuando el playbook solo da el total. */
+        const val EN_ESPERA = "en_espera"
+        private const val ESTADO_ABIERTA = "abierta"
+        private const val ESTADO_PROSPECTO = "prospecto"
+        private val ESTADOS_FINALES = setOf("aprobada", "rechazada", "cancelada", "anulada", "vencida", "convertida", "abandonada")
+        private const val ENCABEZADO_NOTAS = "Datos del cliente (asistente):"
         /** Dato del playbook que va al campo de direccion de entrega del ERP. */
-        const val CLAVE_DIRECCION = "direccion_entrega"
+        private const val CLAVE_DIRECCION = "direccion_entrega"
     }
 }

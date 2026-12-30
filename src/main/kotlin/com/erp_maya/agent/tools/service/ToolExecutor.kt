@@ -86,7 +86,7 @@ open class ToolExecutor(
                 )
                 // Con "solo total" el modelo ni recibe el precio de catalogo:
                 // no puede decir una cifra que luego no coincida con el PDF.
-                if (ocultarPrecios(contexto)) encontrados.map { it.copy(unitPrice = null) } else encontrados
+                if (ocultarPrecios(contexto)) encontrados.map { it.copy(unitPrice = null, volumePrices = emptyList()) } else encontrados
             }
             "productos.stock" -> erp.getStock(t, conversationId, requireId(call, "productId"))
             "clientes.find" -> erp.findCustomerByPhone(t, conversationId, call.stringArg("phone").orEmpty())

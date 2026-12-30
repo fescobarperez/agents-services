@@ -61,7 +61,8 @@
       download: 'Descargar', gone: 'Este archivo ya no está disponible.', view: 'Ver imagen', doc: 'Documento',
       cart: 'Tu cotización', cartOpen: 'Ver tu cotización', cartClose: 'Ocultar cotización', cartDraft: 'En preparación',
       items: '{n} producto(s)', less: 'Menos', more: 'Más', removeItem: 'Quitar', toConfirm: 'Por confirmar', each: 'c/u',
-      subtotal: 'Subtotal', subtotalEst: 'Subtotal estimado', tax: 'IVA', total: 'Total', noTax: 'Sin impuestos. El total sale en la cotización.',
+      subtotal: 'Subtotal', subtotalEst: 'Subtotal estimado', subtotalNet: 'Subtotal sin IVA', tax: 'IVA', total: 'Total', totalEst: 'Total estimado',
+      noTax: 'Sin impuestos. El total sale en la cotización.', taxIncl: 'Los precios incluyen IVA.',
       pendingNote: 'Algunos precios los confirma un asesor.', update: 'Actualizar cantidades', discard: 'Descartar',
       ask: 'Pedir mi cotización', askMsg: 'Ya está todo, envíame la cotización por favor.',
       removeMsg: 'Quita «{x}» de la cotización, por favor.', qtyMsg: 'Cambia la cantidad, por favor: {x}.', qtyPart: '«{x}» a {n}',
@@ -76,7 +77,8 @@
       download: 'Download', gone: 'This file is no longer available.', view: 'View image', doc: 'Document',
       cart: 'Your quote', cartOpen: 'View your quote', cartClose: 'Hide quote', cartDraft: 'In progress',
       items: '{n} item(s)', less: 'Less', more: 'More', removeItem: 'Remove', toConfirm: 'To be confirmed', each: 'each',
-      subtotal: 'Subtotal', subtotalEst: 'Estimated subtotal', tax: 'Tax', total: 'Total', noTax: 'Before tax. The total comes with the quote.',
+      subtotal: 'Subtotal', subtotalEst: 'Estimated subtotal', subtotalNet: 'Subtotal before tax', tax: 'Tax', total: 'Total', totalEst: 'Estimated total',
+      noTax: 'Before tax. The total comes with the quote.', taxIncl: 'Prices include tax.',
       pendingNote: 'Some prices will be confirmed by an advisor.', update: 'Update quantities', discard: 'Discard',
       ask: 'Get my quote', askMsg: 'That is everything, please send me the quote.',
       removeMsg: 'Please remove “{x}” from the quote.', qtyMsg: 'Please change the quantity: {x}.', qtyPart: '“{x}” to {n}',
@@ -278,7 +280,8 @@
     '@media ' + ESTRECHO + '{.stage{position:relative}.wrap.abierto .cart.on:not(.min){display:none}.wrap.abierto .cart.on.show{display:flex;position:absolute;inset:0;width:auto;height:auto;z-index:4}}',
     '.foot{font-size:11px;color:#8b8186;text-align:center;padding:2px 0 8px;background:#fff}',
     '.foot a{color:inherit;text-decoration:none}.foot a:hover{color:#3b3438;text-decoration:underline}',
-    '@media (max-width:480px){.wrap.abierto .cart.on.show{position:fixed;border-radius:0;max-height:none}.wrap{bottom:' + (OFFSET == null ? 12 : OFFSET) + 'px;' + (LEFT ? 'left' : 'right') + ':12px}.panel.open{position:fixed;inset:0;width:auto;height:auto;max-height:none;border-radius:0}}',
+    // En telefono el chat abierto ocupa toda la pantalla: el boton flotante taparia «Enviar»; se cierra con la flecha.
+    '@media (max-width:480px){.wrap.abierto .launcher{display:none}.wrap.abierto .cart.on.show{position:fixed;border-radius:0;max-height:none}.wrap{bottom:' + (OFFSET == null ? 12 : OFFSET) + 'px;' + (LEFT ? 'left' : 'right') + ':12px}.panel.open{position:fixed;inset:0;width:auto;height:auto;max-height:none;border-radius:0}}',
   ].join('\n');
 
   var ICON = {
@@ -662,9 +665,9 @@
       f.appendChild(a); f.appendChild(b); pie.appendChild(f);
     }
     if (c.showPrices) {
-      if (c.subtotal != null) suma(c.estimated ? T.subtotalEst : T.subtotal, c.subtotal);
+      if (c.subtotal != null) suma(c.estimated ? T.subtotalEst : c.pricesIncludeTax ? T.subtotalNet : T.subtotal, c.subtotal);
       if (c.tax != null) suma(T.tax, c.tax);
-      if (c.total != null) suma(T.total, c.total, 'tot');
+      if (c.total != null) suma(c.estimated ? T.totalEst : T.total, c.total, 'tot');
       else if (c.subtotal == null && c.pendingPrices) {
         // Sin ningun monto todavia: el asesor pone el precio.
         var pf = el('div', 'c-sum tot'); var pa = el('span'); pa.textContent = T.total;
@@ -673,6 +676,7 @@
       }
       var notas = [];
       if (c.estimated && c.subtotal != null) notas.push(T.noTax);
+      if (c.pricesIncludeTax && c.total != null) notas.push(T.taxIncl);
       if (c.pendingPrices) notas.push(T.pendingNote);
       if (notas.length) { var n = el('div', 'c-note'); n.textContent = notas.join(' '); pie.appendChild(n); }
     }

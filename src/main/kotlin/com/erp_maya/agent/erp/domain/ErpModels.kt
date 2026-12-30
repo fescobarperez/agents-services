@@ -56,7 +56,13 @@ data class ProductSummary(
     @Nullable val branch: String? = null,
     /** Lo propuso el asistente y aun no lo revisa nadie: no tiene precio. */
     @Nullable val pendingReview: Boolean? = null,
+    /** Precio publico por volumen, de menor a mayor cantidad. */
+    val volumePrices: List<VolumePrice> = emptyList(),
 )
+
+/** «Desde `minQuantity`, a `price`» cada unidad, para todos los clientes. */
+@Serdeable
+data class VolumePrice(val minQuantity: BigDecimal, val price: BigDecimal)
 
 /** PUT /api/quotes/{id}/design (QuoteDesignDtos.Save del ERP): ficha + render aprobado. */
 @Serdeable
@@ -322,9 +328,11 @@ data class ErpQuote(
     @Nullable val priceDisplay: String? = null,
     /** Direccion de entrega / instalacion (campo propio, sale en el PDF). */
     @Nullable val deliveryAddress: String? = null,
+    /** Los precios llevan el IVA dentro: las lineas suman el total, no el subtotal. */
+    val pricesIncludeTax: Boolean = false,
 )
 
-/** Linea para crear (productId) o editar (id) una cotizacion. */
+/** Linea para crear (productId) o editar (id) una cotizacion. Sin precio, el ERP pone el que le toca a ese cliente. */
 data class QuoteLineWrite(
     val id: Long? = null,
     val productId: Long? = null,
@@ -423,6 +431,8 @@ data class ErpClientPrices(
     @Nullable val tax: BigDecimal? = null,
     @Nullable val total: BigDecimal? = null,
     val lines: List<ErpClientLine> = emptyList(),
+    /** Los precios llevan el IVA dentro: las lineas suman el total. */
+    val pricesIncludeTax: Boolean = false,
 )
 
 @Serdeable
@@ -432,12 +442,12 @@ data class ErpClientLine(
     @Nullable val lineTotal: BigDecimal? = null,
 )
 
-/** Producto aun sin cotizacion: `key` lo pone el agente; `lineTotal` = cantidad × precio de lista. */
+/** Producto aun sin cotizacion: `key` lo pone el agente; con producto y sin `lineTotal`, el importe lo calcula el ERP. */
 @Serdeable
 data class ErpPreviewLine(
     val key: String,
     val quantity: BigDecimal,
-    val lineTotal: BigDecimal,
+    @Nullable val lineTotal: BigDecimal? = null,
     /** Con producto y medidas el ERP aplica el precio por medida (o la deja para el asesor). */
     @Nullable val productId: Long? = null,
     @Nullable val height: BigDecimal? = null,
@@ -488,6 +498,8 @@ data class ErpPreviewPrices(
     @Nullable val tax: BigDecimal? = null,
     @Nullable val total: BigDecimal? = null,
     val lines: List<ErpPreviewPrice> = emptyList(),
+    /** Los precios llevan el IVA dentro: las lineas suman el total. */
+    val pricesIncludeTax: Boolean = false,
 )
 
 @Serdeable

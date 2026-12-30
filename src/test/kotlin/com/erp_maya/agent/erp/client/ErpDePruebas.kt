@@ -51,8 +51,8 @@ class ErpDePruebas : ErpClient {
     val plantillas = mutableMapOf<Long, ProductTemplate>()
     /** Cada lote de vista previa que se pidio (para contar llamadas al ERP). */
     val lotes = mutableListOf<List<ErpPreviewScenario>>()
-    /** Precio TOTAL al cliente de una linea; null = la cotiza un asesor. Por defecto, su lineTotal. */
-    var tarifa: (ErpPreviewLine) -> BigDecimal? = { it.lineTotal.takeIf { t -> t.signum() > 0 } }
+    /** Precio TOTAL al cliente de una linea; null = la cotiza un asesor. Por defecto, el del catalogo por su cantidad. */
+    var tarifa: (ErpPreviewLine) -> BigDecimal? = { it.lineTotal?.takeIf { t -> t.signum() > 0 } }
     /** Si no es null, el ERP rechaza el escenario base con este motivo. */
     var rechazo: String? = null
     /** Simula el ERP caido en la vista previa. */
@@ -64,6 +64,10 @@ class ErpDePruebas : ErpClient {
     val fotos = mutableMapOf<Long, ProductImageData>()
     var fotosPedidas = 0
 
+    /** Como el ERP: si no viene el importe lo pone el, con el precio del producto. */
+    private fun conImporte(l: ErpPreviewLine) =
+        if (l.lineTotal != null) l else l.copy(lineTotal = productos[l.productId]?.unitPrice?.multiply(l.quantity))
+
     fun limpiar() {
         emisiones.clear()
         tenantsVistos.clear()
@@ -72,7 +76,7 @@ class ErpDePruebas : ErpClient {
         productos.clear()
         plantillas.clear()
         lotes.clear()
-        tarifa = { it.lineTotal.takeIf { t -> t.signum() > 0 } }
+        tarifa = { it.lineTotal?.takeIf { t -> t.signum() > 0 } }
         rechazo = null
         caido = false
         categorias.clear()
@@ -172,7 +176,7 @@ class ErpDePruebas : ErpClient {
         lotes += scenarios
         return scenarios.map { s ->
             if (s.key == "base" && rechazo != null) return@map ErpScenarioPrices(s.key, error = rechazo)
-            val precios = s.lines.map { l -> l.key to tarifa(l) }
+            val precios = s.lines.map { l -> l.key to tarifa(conImporte(l)) }
             val total = precios.mapNotNull { it.second }.fold(BigDecimal.ZERO, BigDecimal::add)
             val subtotal = total.divide(BigDecimal("1.12"), 2, java.math.RoundingMode.HALF_UP)
             ErpScenarioPrices(

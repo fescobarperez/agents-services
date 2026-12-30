@@ -58,8 +58,8 @@ open class PlannerPricing(
 
         /**
          * La linea de la opcion para el ERP. Con plantilla, el ERP la calcula
-         * (los costos no salen de alla). Sin ella, precio de lista × cantidad
-         * y las medidas, para que el ERP aplique su precio por medida.
+         * (los costos no salen de alla). Sin ella, el producto, la cantidad y las
+         * medidas: el ERP pone el precio (con su volumen y su precio por medida).
          */
         fun linea(spec: OptionSpec, producto: PlannerCatalog.Producto): ErpPreviewLine =
             if (spec.templateId != null) {
@@ -68,9 +68,9 @@ open class PlannerPricing(
                     templateId = spec.templateId, params = spec.params, choices = spec.choices, preset = spec.preset,
                 )
             } else {
-                val lista = producto.product.unitPrice?.takeIf { it.signum() > 0 } ?: BigDecimal.ZERO
+                val conPrecio = producto.product.unitPrice.let { it != null && it.signum() > 0 }
                 ErpPreviewLine(
-                    LINEA, spec.quantity, lista.multiply(spec.quantity).setScale(2, RoundingMode.HALF_UP),
+                    LINEA, spec.quantity, if (conPrecio) null else BigDecimal.ZERO,
                     productId = spec.productId,
                     height = spec.params["alto"], width = spec.params["ancho"], depth = spec.params["profundidad"],
                 )

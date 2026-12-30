@@ -9,7 +9,6 @@ import com.erp_maya.agent.prompt.domain.QuoteDraft
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.micronaut.serde.annotation.Serdeable
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.Currency
 import java.util.Locale
 
@@ -30,10 +29,12 @@ data class WebCart(
     val subtotal: BigDecimal?,
     val tax: BigDecimal?,
     val total: BigDecimal?,
-    /** true si los montos son sin impuestos (aun no hay cotizacion en el ERP). */
+    /** true si aun no hay cotizacion en el ERP: los montos van sin impuestos, salvo con [pricesIncludeTax]. */
     val estimated: Boolean,
     /** Hay lineas que cotiza un asesor: el total aun puede cambiar. */
     val pendingPrices: Boolean,
+    /** Los precios llevan el IVA dentro: las lineas suman el total. */
+    val pricesIncludeTax: Boolean = false,
 )
 
 @Serdeable
@@ -60,7 +61,8 @@ object WebCarts {
      * salen y, con precio global, solo se ve el total.
      *
      * El precio de cada producto es el de `precios` (ganancia y cargos ya
-     * repartidos dentro): asi las lineas suman el subtotal. Sin esos precios
+     * repartidos dentro): asi las lineas suman el subtotal (o el total, si la
+     * empresa cotiza con el IVA dentro). Sin esos precios
      * no se muestra el de las lineas, solo los totales: el precio base sin
      * cargos no cuadra con el subtotal y deja ver el margen.
      */
@@ -101,6 +103,7 @@ object WebCarts {
                 total = (precios?.total ?: cotizacion.total).takeIf { mostrarPrecios && it.positivo() },
                 estimated = false,
                 pendingPrices = items.any { it.pendingPrice },
+                pricesIncludeTax = precios?.pricesIncludeTax ?: cotizacion.pricesIncludeTax,
             )
         }
         val lineas = borrador?.pendientes.orEmpty()
@@ -122,17 +125,19 @@ object WebCarts {
                 pendingPrice = porCotizar,
             )
         }
-        val subtotal = previa?.subtotal?.takeIf { mostrarPrecios && it.signum() > 0 }
+        val conIva = previa?.pricesIncludeTax == true
         return WebCart(
             number = null,
             items = items,
             showPrices = mostrarPrecios,
             currency = moneda,
-            subtotal = subtotal,
+            // Con el IVA dentro ya se sabe el total; si no, solo lo que suman los precios.
+            subtotal = previa?.subtotal?.takeIf { !conIva && mostrarPrecios && it.signum() > 0 },
             tax = null,
-            total = null,
+            total = previa?.total?.takeIf { conIva && mostrarPrecios && it.signum() > 0 },
             estimated = true,
             pendingPrices = items.any { it.pendingPrice },
+            pricesIncludeTax = conIva,
         )
     }
 
@@ -141,13 +146,14 @@ object WebCarts {
         borrador?.pendientes.orEmpty().mapIndexedNotNull { k, l ->
             l.unitPrice?.takeIf { it.signum() > 0 }?.let {
                 ErpPreviewLine(
-                    clave(k), l.quantity, it.multiply(l.quantity).setScale(2, RoundingMode.HALF_UP),
+                    clave(k), l.quantity,
                     productId = l.productId, height = l.dimensions?.height, width = l.dimensions?.width, depth = l.dimensions?.depth,
                 )
             }
         }
 
-    private fun clave(k: Int) = "p$k"
+    /** Con que clave va cada linea en espera a la vista previa del ERP, y vuelve de ella. */
+    internal fun clave(k: Int) = "p$k"
 
     private fun BigDecimal?.positivo() = this != null && this.signum() > 0
 

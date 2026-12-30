@@ -102,7 +102,9 @@ class WebCartTest {
     fun `en espera solo se pide la vista previa de lo que tiene precio`() {
         val lineas = WebCarts.lineasPrevia(enEspera)
         assertEquals(1, lineas.size)
-        assertEquals(d("3001.00"), lineas[0].lineTotal)
+        assertNull(lineas[0].lineTotal, "el precio lo pone el ERP: puede tocarle el de volumen")
+        assertEquals(5L, lineas[0].productId)
+        assertEquals(d("2"), lineas[0].quantity)
     }
 
     @Test
@@ -117,6 +119,23 @@ class WebCartTest {
         assertTrue(c.items[1].pendingPrice)
         assertEquals(d("3901.30"), c.subtotal)
         assertNull(c.total)
+    }
+
+    @Test
+    fun `con el IVA dentro de los precios las lineas suman el total`() {
+        val clave = WebCarts.lineasPrevia(enEspera).single().key
+        val previa = ErpPreviewPrices(subtotal = d("555.36"), tax = d("66.64"), total = d("622.00"),
+            lines = listOf(ErpPreviewPrice(clave, d("311.00"), d("622.00"))), pricesIncludeTax = true)
+        val c = WebCarts.armar(enEspera, null, true, "GTQ", previa = previa)!!
+        assertTrue(c.pricesIncludeTax && c.estimated)
+        assertNull(c.subtotal, "un subtotal sin IVA no cuadra con el precio que se ve arriba")
+        assertEquals(d("622.00"), c.total)
+        assertEquals(c.total, c.items[0].lineTotal)
+        assertNull(WebCarts.armar(enEspera, null, false, "GTQ", previa = previa)!!.total)
+
+        val q = WebCarts.armar(QuoteDraft(quoteId = 9), cotizacion.copy(pricesIncludeTax = true), true, "GTQ")!!
+        assertTrue(q.pricesIncludeTax)
+        assertFalse(WebCarts.armar(QuoteDraft(quoteId = 9), cotizacion, true, "GTQ", alCliente)!!.pricesIncludeTax)
     }
 
     @Test

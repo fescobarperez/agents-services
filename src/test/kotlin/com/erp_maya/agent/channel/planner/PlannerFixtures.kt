@@ -51,7 +51,7 @@ object PlannerFixtures {
 
     /** Total al cliente (cargos, ganancia e IVA dentro) de una linea de la pergola. */
     fun tarifa(l: ErpPreviewLine): BigDecimal? {
-        if (l.templateId == null) return l.lineTotal.takeIf { it.signum() > 0 }
+        if (l.templateId == null) return l.lineTotal?.takeIf { it.signum() > 0 }
         val paquete = pergola().presets.firstOrNull { it.code == l.preset }?.choices.orEmpty()
         val c = paquete + l.choices.orEmpty()
         var t = if (c["techo"] == "dos_aguas") q("16400") else q("15900")

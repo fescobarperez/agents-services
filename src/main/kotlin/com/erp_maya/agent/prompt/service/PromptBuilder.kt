@@ -417,7 +417,7 @@ class PromptBuilder @Inject constructor(
         if (pendientes.isNotEmpty()) {
             append("- lineas en espera de cliente: ")
             append(pendientes.joinToString("; ") { "${it.quantity.toPlainString()} × ${it.name} (productId ${it.productId})" })
-            append('\n')
+            append(". Para cambiar una cantidad o quitarla: cotizacion.cantidad con su productId\n")
         }
         b?.diseno?.let { f ->
             append("- ficha de diseño: ").append(f.texto().ifBlank { "vacia" }).append('\n')

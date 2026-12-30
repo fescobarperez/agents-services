@@ -97,6 +97,7 @@ object PanelCards {
             "subtotal" to q.subtotal?.let(::monto),
             "tax_label" to q.taxRate?.let { "IVA ${cantidad(it)} %" },
             "tax" to q.tax?.let(::monto),
+            "tax_included" to q.pricesIncludeTax,
             "total" to q.total?.let(::monto),
             // Abierta o prospecto: nadie de ventas reviso todavia los precios.
             "estimated" to (q.status.equals("prospecto", ignoreCase = true) || q.status.equals("abierta", ignoreCase = true)),

@@ -38,7 +38,10 @@ class ToolCatalog @Inject constructor(
         ToolDefinition(
             name = "productos.search",
             mode = ToolMode.READ,
-            description = "Busca productos por nombre o SKU (ignora mayusculas y tildes). Usa palabras del nombre; si no hay resultados, prueba con un sinonimo o una palabra mas corta.",
+            description = "Busca productos por nombre o SKU (ignora mayusculas y tildes). Usa palabras del nombre; si no hay resultados, prueba con un sinonimo o una palabra mas corta. " +
+                "unitPrice es el precio publico por unidad; volumePrices, el que baja desde cierta cantidad: si el " +
+                "cliente pide esa cantidad o mas, dale ese. Un cliente registrado puede tener otro precio: el suyo " +
+                "es el que devuelve cotizacion.agregar.",
             parameters = listOf(
                 ToolParameter("query", "string", true, "Texto a buscar"),
                 ToolParameter("limit", "integer", false, "Maximo de resultados, por defecto 10"),
@@ -275,10 +278,12 @@ class ToolCatalog @Inject constructor(
         ToolDefinition(
             name = "cotizacion.cantidad",
             mode = ToolMode.READ,
-            description = "Cambia la cantidad de una linea de la cotizacion en curso; 0 la elimina.",
+            description = "Cambia la cantidad de una linea de la cotizacion en curso, o de una linea en espera de " +
+                "cliente; 0 la elimina. Si falla, la cantidad NO cambio: no digas que si.",
             parameters = listOf(
-                ToolParameter("lineId", "integer", true, "Id de la linea"),
-                ToolParameter("quantity", "number", true, "Nueva cantidad"),
+                ToolParameter("productId", "integer", false, "Id del producto de la linea; es lo que identifica a una linea en espera"),
+                ToolParameter("lineId", "integer", false, "Id de la linea, si la cotizacion ya existe y lo tienes"),
+                ToolParameter("quantity", "number", true, "Nueva cantidad (la total, no la diferencia)"),
             ),
         ),
         ToolDefinition(

@@ -7,6 +7,7 @@ import com.erp_maya.agent.channel.planner.PlannerFixtures.q
 import com.erp_maya.agent.erp.client.ErpClient
 import com.erp_maya.agent.erp.domain.CompanyInfo
 import com.erp_maya.agent.erp.domain.CustomerSummary
+import com.erp_maya.agent.erp.domain.ErpPreviewLine
 import com.erp_maya.agent.erp.domain.ErpPreviewPrice
 import com.erp_maya.agent.erp.domain.ErpPreviewScenario
 import com.erp_maya.agent.erp.domain.ErpScenarioPrices
@@ -30,11 +31,14 @@ class PlannerPricingTest {
     private class Erp(val rechazo: String? = null, val sinPrecio: Boolean = false) : ErpClient {
         val lotes = mutableListOf<List<ErpPreviewScenario>>()
 
+        /** Como el ERP: sin importe, el precio del producto (el deck cuesta 1250.50) por la cantidad. */
+        private fun conImporte(l: ErpPreviewLine) = if (l.lineTotal != null) l else l.copy(lineTotal = q("1250.50") * l.quantity)
+
         override fun previewClientPricesBatch(tenantId: Long, conversationId: Long, scenarios: List<ErpPreviewScenario>): List<ErpScenarioPrices> {
             lotes += scenarios
             return scenarios.map { s ->
                 if (s.key == "base" && rechazo != null) return@map ErpScenarioPrices(s.key, error = rechazo)
-                val total = if (sinPrecio) null else s.lines.mapNotNull { PlannerFixtures.tarifa(it) }.fold(BigDecimal.ZERO, BigDecimal::add)
+                val total = if (sinPrecio) null else s.lines.mapNotNull { PlannerFixtures.tarifa(conImporte(it)) }.fold(BigDecimal.ZERO, BigDecimal::add)
                 ErpScenarioPrices(s.key, total?.let { it - BigDecimal.ONE }, BigDecimal.ONE, total ?: BigDecimal.ZERO,
                     s.lines.map { ErpPreviewPrice(it.key, total, total ?: BigDecimal.ZERO, review = total == null) })
             }
@@ -80,13 +84,14 @@ class PlannerPricingTest {
     }
 
     @Test
-    fun `sin plantilla se manda precio de lista por cantidad y las medidas`() {
+    fun `sin plantilla se manda el producto, la cantidad y las medidas`() {
         val erp = Erp()
         val deck = PlannerCatalog.Producto(ProductSummary(PRODUCTO_DECK, "DECK", "Deck", q("1250.50"), "m2"), null)
         val spec = OptionSpec(PRODUCTO_DECK, params = mapOf("ancho" to q("5"), "profundidad" to q("4"), "alto" to q("0.3")), quantity = q("2"))
         val v = PlannerPricing(erp, 8).valorar(7, spec, deck)
         val linea = erp.lotes.single().single().lines.single()
-        assertEquals(q("2501.00"), linea.lineTotal)
+        assertNull(linea.lineTotal, "el precio lo pone el ERP")
+        assertEquals(q("2"), linea.quantity)
         assertEquals(PRODUCTO_DECK, linea.productId)
         assertEquals(q("5"), linea.width)
         assertEquals(q("4"), linea.depth)

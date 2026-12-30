@@ -38,6 +38,7 @@ import com.erp_maya.agent.erp.domain.ProductProposal
 import com.erp_maya.agent.erp.domain.QuoteDesignAck
 import com.erp_maya.agent.erp.domain.QuoteDesignWrite
 import com.erp_maya.agent.erp.domain.ProductSummary
+import com.erp_maya.agent.erp.domain.VolumePrice
 import com.erp_maya.agent.erp.domain.QuoteLineRequest
 import com.erp_maya.agent.erp.domain.QuotePreview
 import com.erp_maya.agent.erp.domain.StockInfo
@@ -107,6 +108,7 @@ data class ErpProduct(
     @Nullable val description: String? = null,
     /** Version de la foto (null = sin foto): va en ?v= de GET /api/products/{id}/image. */
     @Nullable val imageVersion: Long? = null,
+    val volumePrices: List<VolumePrice> = emptyList(),
 ) {
     fun catalogo() = CatalogProduct(
         id = id, sku = sku, name = name, price = price, unit = unit, categoryId = categoryId,
@@ -120,6 +122,7 @@ data class ErpProduct(
         // Sin control de existencias (o servicio): se hace bajo pedido.
         madeToOrder = (tracksStock == false || itemType.equals("service", ignoreCase = true)).takeIf { it },
         pendingReview = (reviewStatus == "pending").takeIf { it },
+        volumePrices = volumePrices,
     )
 }
 
